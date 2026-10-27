@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"channel/audiodetect"
 	"channel/mediadims"
 
 	"github.com/go-chi/chi"
@@ -76,7 +77,7 @@ func detectMime(meta map[string]any, filePath string) string {
 	defer f.Close()
 	head := make([]byte, 512)
 	n, _ := f.Read(head)
-	if t, err := filetype.Match(head[:n]); err == nil && t != filetype.Unknown {
+	if t := audiodetect.Detect(head[:n]); t != filetype.Unknown {
 		return t.MIME.Value
 	}
 	return http.DetectContentType(head[:n])
@@ -235,7 +236,7 @@ func uploadFile(w http.ResponseWriter, r *http.Request) {
 	head := make([]byte, 512)
 	file.Read(head)
 
-	t, _ := filetype.Match(head)
+	t := audiodetect.Detect(head)
 
 	file.Seek(0, io.SeekStart)
 	fileHash, err := generatedFileHash(file)
