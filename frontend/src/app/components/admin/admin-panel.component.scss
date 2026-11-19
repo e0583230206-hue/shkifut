@@ -5,3 +5,6 @@
 }
 
 @media(max-width:760px){:host ::ng-deep nb-menu>.menu-items{display:flex;overflow-x:auto;gap:4px;border-bottom:1px solid #aaa4}:host ::ng-deep nb-menu>.menu-items>.menu-item{flex:0 0 auto;border:none}:host ::ng-deep nb-menu .menu-item a{white-space:nowrap;padding:12px}:host ::ng-deep nb-menu .menu-item>.menu-items{position:relative}}
+
+// the button that opens the review page (new tab) from the overview
+.waiting-open-all{display:inline-flex;align-items:center;gap:.4rem;margin:4px 0 10px;padding:8px 16px;border-radius:999px;background:#1b2140;color:#fff;font-weight:700;text-decoration:none}.waiting-open-all:hover{background:#2a3260;color:#fff}

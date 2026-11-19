@@ -183,7 +183,9 @@ export class ChannelHeaderComponent implements OnInit {
           case 'log-out':
             this.logout();
             break;
-          case 'clock-outline':
+          case 'clock-outline':   // what waits for a decision: the review page, in a new tab (like the waiting bar)
+            window.open('/review-queue', '_blank', 'noopener');
+            break;
           case 'people-outline':
             this.router.navigateByUrl('/admin');
             break;

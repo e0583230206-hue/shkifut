@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, HostListener, OnInit, ViewChild, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NbLayoutModule } from '@nebular/theme';
 import { AuthService } from '../../services/auth.service';
 import { MediaModerationService } from '../../services/media-moderation.service';
@@ -25,6 +25,8 @@ export class ReviewQueueComponent implements OnInit {
   private moderation = inject(MediaModerationService);
   private waiting = inject(WaitingService);
   private destroyRef = inject(DestroyRef);
+  /** ?id=<file>: open the page on that file (the links in the admin overview) */
+  private startId = inject(ActivatedRoute).snapshot.queryParamMap.get('id') ?? '';
   private editing = inject(ManualEditingService);
   /** who is blurring which file now (a mark, see manual-editing.service.ts) */
   editingMap: Record<string, ManualEditor[]> = {};
@@ -66,6 +68,8 @@ export class ReviewQueueComponent implements OnInit {
       this.merge(s.items);
       if (this.loading) {
         this.loading = false;
+        const at = this.items.findIndex(i => i.id === this.startId);
+        if (at > 0) this.index = at;
         setTimeout(() => this.show());
       }
     });

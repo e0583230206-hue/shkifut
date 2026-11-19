@@ -13,11 +13,12 @@
               <h2>סקירה כללית</h2><p class="intro">כל משימה נשארת כאן עד שמטפלים בה. פתיחת המסך אינה מסמנת טיפול.</p>
               <div class="summary-grid">
                 @if(moderator){<button class="metric" (click)="selectedMenuItem=contact"><b>{{counts.contact}}</b><span>פניות פתוחות</span></button><button class="metric" (click)="selectedMenuItem=openReports"><b>{{counts.reports}}</b><span>דיווחים פתוחים</span></button>}
-                @if(reviewer){<a class="metric" routerLink="/"><b>{{work.waitingCount}}</b><span>תמונות וסרטונים לבדיקה בערוץ</span></a>}
+                @if(reviewer){<a class="metric" routerLink="/review-queue" target="_blank" rel="noopener" title="נפתח בכרטיסייה חדשה"><b>{{work.waitingCount}}</b><span>תמונות וסרטונים לבדיקה</span></a>}
                 <button class="metric" (click)="staff.toggle()"><b>{{staff.unread}}</b><span>הודעות חדשות בצוות</span></button>
               </div>
-              @if(reviewer){<section class="work-note"><h3>בדיקת מדיה</h3><p>האישור והטשטוש הידני נשארים על המדיה בערוץ, בדיוק במקום שבו בודקים אותה.</p>
-              @for(item of work.waiting?.items?.slice(0,10)||[];track item.id){<a class="waiting-link" [routerLink]="['/review',item.id]">{{item.kind==='video'?'סרטון':'תמונה'}} · {{item.filename||'מדיה לבדיקה'}} ←</a>}
+              @if(reviewer){<section class="work-note"><h3>בדיקת מדיה</h3><p>עמוד הבדיקה נפתח בכרטיסייה חדשה: עוברים בו בין הקבצים, ובכל קובץ יש את אותם כלים כמו בערוץ (פתיחה, טשטוש, טשטוש ידני ואישור).</p>
+              @if(work.waitingCount){<a class="waiting-open-all" routerLink="/review-queue" target="_blank" rel="noopener">פתיחת עמוד הבדיקה ({{work.waitingCount}})</a>}
+              @for(item of work.waiting?.items?.slice(0,10)||[];track item.id){<a class="waiting-link" routerLink="/review-queue" [queryParams]="{ id: item.id }" target="_blank" rel="noopener">{{item.kind==='video'?'סרטון':'תמונה'}} · {{item.filename||'מדיה לבדיקה'}} ←</a>}
               </section>}
               @if(owner){<section class="work-note"><h3>ניהול הצוות</h3><p>בעמוד ההרשאות ניתן להגדיר לכל איש צוות את השם שיופיע בפעולות ובצ׳אט.</p><button (click)="selectedMenuItem=users">הרשאות ושמות הצוות</button></section>}
             }
