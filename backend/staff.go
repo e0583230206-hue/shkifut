@@ -65,6 +65,7 @@ type staffMessage struct {
 	Name  string      `json:"name"`
 	Mine  bool        `json:"mine"`
 	Files []staffFile `json:"files"`
+	Likes staffLikes  `json:"likes"`
 }
 
 var staffFileID = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -96,7 +97,8 @@ func staffSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	latest, _ := rdb.Get(r.Context(), "staff:next").Int64()
-	writeJSON(w, map[string]int64{"unread": n, "latest": latest})
+	likes, _ := rdb.Get(r.Context(), staffLikesRev).Int64() // goes up on every like: the chat asks for the likes again
+	writeJSON(w, map[string]int64{"unread": n, "latest": latest, "likesRev": likes})
 }
 func getStaffMessages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -135,6 +137,7 @@ func getStaffMessages(w http.ResponseWriter, r *http.Request) {
 		if h["files"] != "" {
 			json.Unmarshal([]byte(h["files"]), &m.Files)
 		}
+		m.Likes = staffLikesOf(ctx, id, sessionEmail(r))
 		out = append(out, m)
 	}
 	if after == 0 {

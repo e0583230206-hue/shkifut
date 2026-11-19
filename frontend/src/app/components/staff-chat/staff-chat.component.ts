@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewChild, AfterViewChecked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { StaffChatService, StaffFile } from '../../services/staff-chat.service';
+import { StaffChatService, StaffFile, StaffMessage } from '../../services/staff-chat.service';
 @Component({selector:'app-staff-chat',imports:[FormsModule,DatePipe],templateUrl:'./staff-chat.component.html',styleUrl:'./staff-chat.component.scss'})
 export class StaffChatComponent implements AfterViewChecked {
   @ViewChild('history') history?:ElementRef<HTMLElement>;
@@ -20,6 +20,20 @@ export class StaffChatComponent implements AfterViewChecked {
   async older(){this.bottom=false;try{this.olderAvailable=!!(await this.chat.older());}catch{this.error='טעינת ההיסטוריה נכשלה';}}
   async attach(event:Event){const input=event.target as HTMLInputElement;const selected=Array.from(input.files||[]);input.value='';if(selected.length+this.files.length>4){this.error='אפשר לצרף עד ארבעה קבצים';return;}this.busy=true;this.error='';const identity=this.chat.identity;try{for(const f of selected){if(f.size>25*1024*1024)throw Error();const uploaded=await this.chat.upload(f);if(identity!==this.chat.identity)return;this.files.push(uploaded);}}catch{this.error='העלאת הקובץ נכשלה. הגודל המרבי הוא 25MB';}finally{this.busy=false;}}
   /** how a staff file is shown: a picture, a player, or a file card (decided by its type, then by its name) */
+  /** "את, יצחק ומשה" / "יצחק" — who liked, short */
+  likeNames(m:StaffMessage):string{
+    const n=m.likes?.names??[];
+    if(n.length<=3)return n.length>1?n.slice(0,-1).join(', ')+' ו'+n[n.length-1]:(n[0]??'');
+    return n.slice(0,2).join(', ')+` ועוד ${n.length-2}`;
+  }
+  likeTitle(m:StaffMessage):string{
+    const n=m.likes?.names??[];
+    return (m.likes?.mine?'לחיצה מבטלת את הלייק שלך':'לייק')+(n.length?' · אהבו: '+n.join(', '):'');
+  }
+  likeLabel(m:StaffMessage):string{
+    const c=m.likes?.count??0;
+    return (m.likes?.mine?'ביטול לייק':'לייק')+(c?` (${c}: ${(m.likes?.names??[]).join(', ')})`:'');
+  }
   kindOf(f:StaffFile):'image'|'video'|'audio'|'file'{
     const mime=(f.mime||'').toLowerCase();
     if(mime.startsWith('image/'))return 'image';

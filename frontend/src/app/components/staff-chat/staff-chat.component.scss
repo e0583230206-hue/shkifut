@@ -290,3 +290,51 @@ $navy: #202d43;
   // 16px at least, so that a phone does not zoom the page in when the field is touched
   .composer textarea { font-size: 16px; }
 }
+
+// 👍 under a message: quiet until used; mine is filled with the chat's red
+.msg-likes {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-top: .35rem;
+}
+
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .1rem .55rem;
+  border: 1px solid $line;
+  border-radius: 999px;
+  background: $surface;
+  color: inherit;
+  font: inherit;
+  font-size: .82rem;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+
+  &:hover { border-color: $red; }
+  &:focus-visible { outline: 2px solid $gold; outline-offset: 2px; }
+
+  &.on {
+    border-color: $red;
+    background: rgba(170, 48, 70, .1);
+    font-weight: 700;
+  }
+
+  &.on .like-icon { animation: like-pop .3s ease-out; }
+}
+
+.like-count { min-width: .6rem; text-align: center; }
+.like-names { color: $muted; font-size: .76rem; }
+
+@keyframes like-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .like-btn.on .like-icon { animation: none; }
+}

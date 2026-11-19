@@ -45,6 +45,15 @@
               }
             }
           }
+          <!-- 👍: press to like, press again to take it back; the names show on hover and to screen readers -->
+          <footer class="msg-likes">
+            <button type="button" class="like-btn" [class.on]="m.likes?.mine" [attr.aria-pressed]="!!m.likes?.mine"
+              [title]="likeTitle(m)" [attr.aria-label]="likeLabel(m)" (click)="chat.like(m)">
+              <span class="like-icon" aria-hidden="true">👍</span>
+              @if(m.likes?.count){<span class="like-count">{{m.likes!.count}}</span>}
+            </button>
+            @if(m.likes?.count){<span class="like-names" aria-hidden="true">{{likeNames(m)}}</span>}
+          </footer>
         </article>
       }
     </div>
