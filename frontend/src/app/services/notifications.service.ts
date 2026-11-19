@@ -1,3 +1,4 @@
+import { SoundService } from './sound.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { NbToastrService } from '@nebular/theme';
@@ -24,6 +25,7 @@ export class NotificationsService {
   constructor(
     private http: HttpClient,
     private tostrService: NbToastrService,
+    private sound: SoundService,
   ) { }
 
   async init() {
@@ -51,7 +53,7 @@ export class NotificationsService {
         const title = payload.data?.['title'] || 'שקיפות';
         const body = payload.data?.['body'] || '';
         this.tostrService.info(body, title, { duration: 6000 });
-        this.playChime();
+        this.sound.play('channel');   // each kind of notification has its own sound, chosen in the personal settings
       });
       return;
     }

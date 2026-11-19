@@ -54,6 +54,11 @@ func toggleStaffLike(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "login required", http.StatusUnauthorized)
 		return
 	}
+	// not on one's own message
+	if owner, _ := rdb.HGet(ctx, "staff:message:"+id, "owner").Result(); owner == staffIdentity(r) {
+		http.Error(w, "not on your own message", http.StatusBadRequest)
+		return
+	}
 	key := staffLikesKey(id)
 	if added, _ := rdb.SAdd(ctx, key, me).Result(); added == 0 {
 		rdb.SRem(ctx, key, me) // it was there: take it back

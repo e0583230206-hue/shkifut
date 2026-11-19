@@ -1,3 +1,4 @@
+import { SoundService } from './sound.service';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
@@ -16,7 +17,7 @@ export class PersonalService {
   private epoch = 0;
   private previous?: number;
   private polling = false;
-  constructor(private http: HttpClient, private auth: AuthService, private messages: MyMessagesService, private toast: NbToastrService) {
+  constructor(private http: HttpClient, private auth: AuthService, private messages: MyMessagesService, private toast: NbToastrService, private sound: SoundService) {
     auth.userChanges.subscribe(u => {
       const identity = u?.id || u?.email || '';
       if (identity === this.identity) return;
@@ -47,9 +48,9 @@ export class PersonalService {
       const summary = await this.messages.summary();
       if (epoch !== this.epoch) return;
       if (this.ready && this.preferences.replyToast && this.previous !== undefined && summary.replies > this.previous) {
-        this.toast.info('אפשר לקרוא אותה באזור האישי', 'תשובה חדשה מצוות שקיפות', { duration: 6000 });
+        this.toast.info('אפשר לקרוא אותה באזור האישי', 'תשובה חדשה מצוות שקיפות', { duration: 6000 });this.sound.play('reply');
       }
-      if(this.ready && this.preferences.broadcastToast && this.previous!==undefined && summary.broadcasts>this.summary$.value.broadcasts) this.toast.info('הודעה מההנהלה מחכה באזור האישי','הודעה מהערוץ',{duration:5000});
+      if(this.ready && this.preferences.broadcastToast && this.previous!==undefined && summary.broadcasts>this.summary$.value.broadcasts) {this.toast.info('הודעה מההנהלה מחכה באזור האישי','הודעה מהערוץ',{duration:5000});this.sound.play('broadcast');}
       this.previous = summary.replies; this.summary$.next(summary);
     } catch { /* retain the last known counter on temporary failure */ }
     finally { this.polling = false; if (epoch !== this.epoch && this.identity) void this.refresh(); }

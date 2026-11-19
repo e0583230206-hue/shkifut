@@ -303,3 +303,5 @@ nb-layout-column {padding:0!important;}
 
 .broadcast-media { display: block; max-width: 100%; max-height: 360px; margin: .5rem 0; border-radius: 8px; }
 .broadcast-file { display: inline-block; margin: .5rem 0; }
+
+.sound-pick{display:inline-flex;gap:.4rem;align-items:center}.sound-pick select{padding:.25rem .5rem;border-radius:8px;border:1px solid #cfd4de;background:#fff;font:inherit}.sound-try{border:1px solid #cfd4de;background:#fff;border-radius:999px;width:2rem;height:2rem;cursor:pointer}.sound-row.off{opacity:.5}

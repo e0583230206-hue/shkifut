@@ -1,5 +1,6 @@
+import { SOUND_KINDS, SOUND_NAMES, SoundService } from '../../services/sound.service';
 import { NotificationsService } from '../../services/notifications.service';
-import { Component, DestroyRef, OnInit } from '@angular/core';
+import { Component, inject, DestroyRef, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -30,6 +31,9 @@ export class MyMessagesComponent implements OnInit {
   /** the list shows attached files as short labels, not as their links */
   readonly preview = previewText;
 
+  readonly sound = inject(SoundService);
+  readonly soundKinds = SOUND_KINDS;
+  readonly soundNames = SOUND_NAMES;
   get isStaff(){return ['admin','moderator','reviewer','writer'].some(p=>this.auth.userInfo?.privileges?.[p]);}
   tab: Tab = 'mine';
   preferenceSaving = false;

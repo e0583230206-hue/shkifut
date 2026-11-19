@@ -138,7 +138,17 @@
         @for(option of accessibilityOptions; track option.key){<label class="setting-row"><span>{{option.label}}</span><input type="checkbox" [checked]="a11y.state[option.key]" (change)="a11y.toggle(option.key)"></label>}
         <button nbButton ghost size="small" (click)="a11y.reset()">איפוס הגדרות נגישות</button>
       </section>
-      <section class="card settings-card"><h2>התראות אישיות</h2><p class="muted">התראות ללא צליל. המונה על סמל המשתמש נשאר גם כאשר החלונית כבויה.</p>
+      <section class="card settings-card sounds-card"><h2>צלילים</h2><p class="muted">לכל סוג התראה צליל משלו, כדי לדעת מה הגיע בלי להסתכל. הבחירה נשמרת במכשיר הזה.</p>
+        <label class="setting-row"><span>צלילים להתראות</span><input type="checkbox" [checked]="sound.on" (change)="sound.on=$any($event.target).checked;sound.save()"></label>
+        @for(k of soundKinds; track k.kind){ @if(!k.staff || isStaff){
+          <div class="setting-row sound-row" [class.off]="!sound.on"><span>{{k.label}}</span>
+            <span class="sound-pick"><select [attr.aria-label]="'צליל ל' + k.label" [value]="sound.choice[k.kind]" (change)="sound.choice[k.kind]=$any($event.target).value;sound.save();sound.sound(sound.choice[k.kind])">
+              @for(n of soundNames; track n.name){<option [value]="n.name" [selected]="sound.choice[k.kind]===n.name">{{n.label}}</option>}
+            </select><button type="button" class="sound-try" (click)="sound.sound(sound.choice[k.kind])" [attr.aria-label]="'השמעת הצליל של ' + k.label">▶</button></span>
+          </div>
+        } }
+      </section>
+      <section class="card settings-card"><h2>התראות אישיות</h2><p class="muted">חלונית קופצת לכל סוג. כיבוי החלונית מכבה גם את הצליל שלה. המונה על סמל המשתמש נשאר גם כאשר החלונית כבויה.</p>
         @if(personal.ready){<label class="setting-row"><span>חלונית כשמתקבלת תשובה מהצוות<small class="muted">העדפה זו נשמרת בחשבון</small></span><input type="checkbox" [checked]="personal.preferences.replyToast" [disabled]="preferenceSaving" (change)="saveReplyToast($any($event.target).checked)"></label>}
         @if(personal.ready){
           <label class="setting-row"><span>חלונית להודעות מהנהלת הערוץ</span><input type="checkbox" [checked]="personal.preferences.broadcastToast" [disabled]="preferenceSaving" (change)="saveReplyToast($any($event.target).checked,'broadcastToast')"></label>

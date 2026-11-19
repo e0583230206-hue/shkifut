@@ -22,9 +22,14 @@
         <div class="empty"><span aria-hidden="true">💬</span><p>כאן מתעדכנים ומתייעצים עם כל הצוות.</p></div>
       }
       @for(m of chat.messages; track m.id){
-        <article class="msg" [class.mine]="m.mine">
+        <article class="msg" [class.mine]="m.mine" [class.tagged]="m.mentionsMe" [id]="'staff-msg-' + m.id">
           <header class="msg-meta"><strong>{{m.name}}</strong><time>{{m.at | date:'dd/MM HH:mm'}}</time></header>
-          @if(m.text){<p class="msg-text">{{m.text}}</p>}
+          @if(m.quote){
+            <button type="button" class="quote" (click)="jumpTo(m.quote.id)" title="מעבר להודעה המקורית">
+              <strong>{{m.quote.name}}</strong><span>{{m.quote.text}}</span>
+            </button>
+          }
+          @if(m.text){<p class="msg-text">@for(p of parts(m); track $index){@if(p.tag){<span class="tag">{{p.t}}</span>}@else{{{p.t}}}}</p>}
           @for(f of m.files; track f.id){
             @switch(kindOf(f)){
               @case('image'){
@@ -45,14 +50,20 @@
               }
             }
           }
-          <!-- 👍: press to like, press again to take it back; the names show on hover and to screen readers -->
-          <footer class="msg-likes">
-            <button type="button" class="like-btn" [class.on]="m.likes?.mine" [attr.aria-pressed]="!!m.likes?.mine"
-              [title]="likeTitle(m)" [attr.aria-label]="likeLabel(m)" (click)="chat.like(m)">
-              <span class="like-icon" aria-hidden="true">👍</span>
-              @if(m.likes?.count){<span class="like-count">{{m.likes!.count}}</span>}
-            </button>
-            @if(m.likes?.count){<span class="like-names" aria-hidden="true">{{likeNames(m)}}</span>}
+          <!-- likes and "quote": the buttons appear on hover or focus (softly always on touch screens); a count stays when there are likes.
+               No like on one's own message: only the count. -->
+          <footer class="msg-likes" [class.has]="m.likes?.count">
+            @if(m.mine){
+              @if(m.likes?.count){<span class="like-chip" [title]="likeTitle(m)">👍 {{m.likes!.count}}</span><span class="like-names">{{likeNames(m)}}</span>}
+            } @else {
+              <button type="button" class="like-btn" [class.on]="m.likes?.mine" [attr.aria-pressed]="!!m.likes?.mine"
+                [title]="likeTitle(m)" [attr.aria-label]="likeLabel(m)" (click)="chat.like(m)">
+                <span class="like-icon" aria-hidden="true">👍</span>
+                @if(m.likes?.count){<span class="like-count">{{m.likes!.count}}</span>}
+              </button>
+              @if(m.likes?.count){<span class="like-names" aria-hidden="true">{{likeNames(m)}}</span>}
+            }
+            <button type="button" class="act-btn" (click)="quote(m)" aria-label="ציטוט ותשובה להודעה">↩ ציטוט</button>
           </footer>
         </article>
       }
@@ -64,8 +75,16 @@
 
     <form class="composer" (ngSubmit)="send()">
       <label class="composer-label" for="staff-text">הודעה לצוות</label>
+      @if(replyTo){
+        <div class="replying"><span>↩ תשובה ל<strong>{{replyTo.name}}</strong>: {{short(replyTo.text)}}</span><button type="button" class="chip-x" (click)="replyTo=null" aria-label="ביטול הציטוט">✕</button></div>
+      }
+      @if(suggest.length){
+        <div class="mention-list" role="listbox" aria-label="תיוג איש צוות">
+          @for(p of suggest; track p.email){<button type="button" role="option" (mousedown)="$event.preventDefault()" (click)="pick(p)">&#64;{{p.name}}</button>}
+        </div>
+      }
       <textarea id="staff-text" name="text" [(ngModel)]="text" maxlength="2000" rows="2" placeholder="כתבו הודעה…"
-        (keydown.control.enter)="send()"></textarea>
+        (keydown.control.enter)="send()" (input)="typing($event)" (keydown.escape)="suggest=[]"></textarea>
       @if(files.length){
         <div class="chips">
           @for(f of files; track f.id; let k = $index){

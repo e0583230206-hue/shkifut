@@ -66,6 +66,10 @@ type staffMessage struct {
 	Mine  bool        `json:"mine"`
 	Files []staffFile `json:"files"`
 	Likes staffLikes  `json:"likes"`
+	Quote *staffQuote `json:"quote,omitempty"` // the message this one answers
+	// tagged people (public names), and whether I am one of them
+	Mentions   []string `json:"mentions,omitempty"`
+	MentionsMe bool     `json:"mentionsMe,omitempty"`
 }
 
 var staffFileID = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -98,7 +102,8 @@ func staffSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	latest, _ := rdb.Get(r.Context(), "staff:next").Int64()
 	likes, _ := rdb.Get(r.Context(), staffLikesRev).Int64() // goes up on every like: the chat asks for the likes again
-	writeJSON(w, map[string]int64{"unread": n, "latest": latest, "likesRev": likes})
+	mention := staffMentionLast(r.Context(), sessionEmail(r))  // the newest message that tags me: "you were tagged"
+	writeJSON(w, map[string]int64{"unread": n, "latest": latest, "likesRev": likes, "mentionLast": mention})
 }
 func getStaffMessages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -137,7 +142,17 @@ func getStaffMessages(w http.ResponseWriter, r *http.Request) {
 		if h["files"] != "" {
 			json.Unmarshal([]byte(h["files"]), &m.Files)
 		}
-		m.Likes = staffLikesOf(ctx, id, sessionEmail(r))
+		me := sessionEmail(r)
+		m.Likes = staffLikesOf(ctx, id, me)
+		if q := h["replyTo"]; q != "" {
+			m.Quote = staffQuoteOf(ctx, q)
+		}
+		for _, e := range strings.Split(h["mentions"], ",") {
+			if e != "" {
+				m.Mentions = append(m.Mentions, staffName(e))
+				m.MentionsMe = m.MentionsMe || strings.EqualFold(e, me)
+			}
+		}
 		out = append(out, m)
 	}
 	if after == 0 {
@@ -150,8 +165,10 @@ func getStaffMessages(w http.ResponseWriter, r *http.Request) {
 func sendStaffMessage(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16384)
 	var req struct {
-		Text  string   `json:"text"`
-		Files []string `json:"files"`
+		Text     string   `json:"text"`
+		Files    []string `json:"files"`
+		ReplyTo  int64    `json:"replyTo"`  // the quoted message (0: none)
+		Mentions []string `json:"mentions"` // the tagged people's emails
 	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Files) > 4 {
 		http.Error(w, "invalid message", 400)
@@ -200,8 +217,18 @@ func sendStaffMessage(w http.ResponseWriter, r *http.Request) {
 	at := nowText()
 	raw, _ := json.Marshal(files)
 	sid := strconv.FormatInt(id, 10)
+	replyTo := ""
+	if req.ReplyTo > 0 && req.ReplyTo < id {
+		if n, _ := rdb.Exists(ctx, "staff:message:"+strconv.FormatInt(req.ReplyTo, 10)).Result(); n > 0 {
+			replyTo = strconv.FormatInt(req.ReplyTo, 10)
+		}
+	}
+	mentions := cleanMentions(req.Mentions, s.Email)
 	pipe := rdb.TxPipeline()
-	pipe.HSet(ctx, "staff:message:"+sid, "text", text, "by", s.Email, "owner", identity, "at", at, "files", string(raw))
+	pipe.HSet(ctx, "staff:message:"+sid, "text", text, "by", s.Email, "owner", identity, "at", at, "files", string(raw), "replyTo", replyTo, "mentions", strings.Join(mentions, ","))
+	for _, e := range mentions {
+		pipe.ZAdd(ctx, "staff:mentions:"+e, redis.Z{Score: float64(id), Member: sid})
+	}
 	pipe.ZAdd(ctx, "staff:messages", redis.Z{Score: float64(id), Member: sid})
 	pipe.ZAdd(ctx, identity+":sent", redis.Z{Score: float64(id), Member: sid})
 	for _, f := range files {

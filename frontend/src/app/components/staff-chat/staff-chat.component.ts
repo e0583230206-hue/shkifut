@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewChild, AfterViewChecked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { StaffChatService, StaffFile, StaffMessage } from '../../services/staff-chat.service';
+import { StaffChatService, StaffFile, StaffMessage, StaffPerson } from '../../services/staff-chat.service';
 @Component({selector:'app-staff-chat',imports:[FormsModule,DatePipe],templateUrl:'./staff-chat.component.html',styleUrl:'./staff-chat.component.scss'})
 export class StaffChatComponent implements AfterViewChecked {
   @ViewChild('history') history?:ElementRef<HTMLElement>;
@@ -47,5 +47,26 @@ export class StaffChatComponent implements AfterViewChecked {
     return 'file';
   }
   url(f:StaffFile){return '/api/staff/files/'+f.id;}
-  async send(){if(this.busy||(!this.text.trim()&&!this.files.length))return;this.busy=true;this.error='';try{await this.chat.send(this.text,this.files);this.text='';this.files=[];this.bottom=true;}catch{this.error='ההודעה לא נשלחה. התוכן נשמר כאן לניסיון נוסף.';}finally{this.busy=false;}}
+  async send(){if(this.busy||(!this.text.trim()&&!this.files.length))return;this.busy=true;this.error='';
+    // tagged = the people picked from the @ list whose @name is still in the text
+    const mentions=this.picked.filter(p=>this.text.includes('@'+p.name)).map(p=>p.email);
+    try{await this.chat.send(this.text,this.files,this.replyTo?.id??0,mentions);this.text='';this.files=[];this.replyTo=null;this.picked=[];this.suggest=[];this.bottom=true;}catch{this.error='ההודעה לא נשלחה. התוכן נשמר כאן לניסיון נוסף.';}finally{this.busy=false;}}
+  // ---- quote ----
+  replyTo:StaffMessage|null=null;
+  quote(m:StaffMessage){this.replyTo=m;setTimeout(()=>document.getElementById('staff-text')?.focus());}
+  short(t:string){return t.length>60?t.slice(0,60)+'…':(t||'📎 קובץ');}
+  jumpTo(id:number){const el=document.getElementById('staff-msg-'+id);if(!el)return;el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}
+  // ---- @ tags ----
+  suggest:StaffPerson[]=[];private picked:StaffPerson[]=[];
+  async typing(e:Event){const ta=e.target as HTMLTextAreaElement;const before=ta.value.slice(0,ta.selectionStart??ta.value.length);
+    const m=/(^|\s)@([^\s@]{0,20})$/.exec(before);if(!m){this.suggest=[];return;}
+    await this.chat.loadPeople();const q=m[2];this.suggest=this.chat.people.filter(p=>p.name.includes(q)&&!p.me).slice(0,6);}
+  pick(p:StaffPerson){const ta=document.getElementById('staff-text') as HTMLTextAreaElement;const at=ta.selectionStart??this.text.length;const before=this.text.slice(0,at).replace(/@[^\s@]{0,20}$/,'@'+p.name+' ');
+    this.text=before+this.text.slice(at);if(!this.picked.some(x=>x.email===p.email))this.picked.push(p);this.suggest=[];setTimeout(()=>{ta.focus();ta.selectionStart=ta.selectionEnd=before.length;});}
+  /** the text with the tagged names marked */
+  parts(m:StaffMessage):{t:string;tag:boolean}[]{const names=(m.mentions??[]).map(n=>'@'+n);if(!names.length)return[{t:m.text,tag:false}];
+    const out:{t:string;tag:boolean}[]=[];let rest=m.text;
+    while(rest){let at=-1,hit='';for(const n of names){const i=rest.indexOf(n);if(i>=0&&(at<0||i<at)){at=i;hit=n;}}
+      if(at<0){out.push({t:rest,tag:false});break;}if(at>0)out.push({t:rest.slice(0,at),tag:false});out.push({t:hit,tag:true});rest=rest.slice(at+hit.length);}
+    return out;}
 }

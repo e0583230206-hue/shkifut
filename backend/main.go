@@ -119,6 +119,7 @@ func main() {
 		r.Get("/api/staff/files/{id}", protectedWithStaff(serveStaffFile))
 		r.Post("/api/staff/messages/{id}/like", protectedWithStaff(toggleStaffLike)) // 👍 in the staff chat (staff_likes.go)
 		r.Get("/api/staff/likes", protectedWithStaff(getStaffLikes))
+		r.Get("/api/staff/people", protectedWithStaff(getStaffPeople)) // the names for @ in the staff chat (staff_social.go)
 		r.Get("/api/my/saved", getSaved)
 		r.Post("/api/my/saved", updateSaved)
 		r.Get("/api/my/preferences", getPersonalPreferences)

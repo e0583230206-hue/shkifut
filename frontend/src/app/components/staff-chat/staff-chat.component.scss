@@ -338,3 +338,27 @@ $navy: #202d43;
 @media (prefers-reduced-motion: reduce) {
   .like-btn.on .like-icon { animation: none; }
 }
+
+// likes / quote: quiet until hover or focus (touch screens: always, but soft); a count stays visible
+.msg-likes .like-btn, .msg-likes .act-btn { opacity: 0; transition: opacity .15s ease; }
+.msg:hover .msg-likes .like-btn, .msg:hover .msg-likes .act-btn,
+.msg:focus-within .msg-likes .like-btn, .msg:focus-within .msg-likes .act-btn,
+.msg-likes.has .like-btn { opacity: 1; }
+@media (hover: none) { .msg-likes .like-btn, .msg-likes .act-btn { opacity: .75; } }
+.like-chip { padding: .1rem .55rem; border-radius: 999px; background: rgba(170, 48, 70, .08); font-size: .82rem; }
+.act-btn { border: 0; background: none; color: $muted; font: inherit; font-size: .8rem; cursor: pointer; padding: .1rem .3rem; margin-inline-start: auto; }
+.act-btn:hover, .act-btn:focus-visible { color: $red; }
+
+// a quoted message
+.quote { display: block; width: 100%; text-align: start; margin: 0 0 .35rem; padding: .3rem .6rem; border: 0; border-inline-start: 3px solid $red; border-radius: 8px; background: rgba(0, 0, 0, .05); color: inherit; font: inherit; font-size: .82rem; cursor: pointer; }
+.quote strong { display: block; font-size: .78rem; }
+.quote span { color: $muted; }
+.msg.flash { box-shadow: 0 0 0 3px $gold; transition: box-shadow .3s ease; }
+
+// @tags
+.tag { font-weight: 700; color: $red; }
+.msg.tagged { box-shadow: inset 3px 0 0 $gold; }
+.replying { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .3rem .6rem; border-radius: 8px; background: rgba(170, 48, 70, .08); font-size: .82rem; }
+.mention-list { display: flex; flex-wrap: wrap; gap: .35rem; }
+.mention-list button { border: 1px solid $line; border-radius: 999px; background: $surface; color: inherit; font: inherit; font-size: .85rem; padding: .2rem .7rem; cursor: pointer; }
+.mention-list button:hover, .mention-list button:focus-visible { border-color: $red; color: $red; }
