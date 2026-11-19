@@ -15,6 +15,7 @@ import { ContactInboxComponent } from "./contact-inbox/contact-inbox.component";
 import { AdsSettingsComponent } from "./ads-settings/ads-settings.component";
 import { TopicsComponent } from "./topics/topics.component";
 import { OnlineUsersComponent } from "./online-users/online-users.component";
+import { BroadcastPanelComponent } from "./broadcast-panel/broadcast-panel.component";
 import { AuthService } from "../../services/auth.service";
 
 @Component({
@@ -33,7 +34,8 @@ import { AuthService } from "../../services/auth.service";
     ContactInboxComponent,
     AdsSettingsComponent,
     TopicsComponent,
-    OnlineUsersComponent
+    OnlineUsersComponent,
+    BroadcastPanelComponent
 ],
   templateUrl: './admin-panel.component.html',
   styleUrls: ['./admin-panel.component.scss']
@@ -47,7 +49,7 @@ export class AdminPanelComponent implements OnInit, OnDestroy {
   get moderator(){return !!this.authService.userInfo?.privileges?.['moderator'];}
   get owner(){return !!this.authService.userInfo?.privileges?.['admin'];}
   get reviewer(){return this.moderator||!!this.authService.userInfo?.privileges?.['reviewer'];}
-  private allowed(icon:any){return icon==='grid-outline'||(['settings-2-outline','shield-outline','pricetags-outline'].includes(icon)?this.owner:this.moderator);}
+  private allowed(icon:any){return icon==='grid-outline'||(['settings-2-outline','shield-outline','pricetags-outline','bell-outline'].includes(icon)?this.owner:this.moderator);}
   private allMenu:NbMenuItem[]=[];
   private roleKey="";
 
@@ -63,6 +65,7 @@ export class AdminPanelComponent implements OnInit, OnDestroy {
   readonly ads = "ads";
   readonly topics = "topics";
   readonly online = "online";
+  readonly broadcast = "broadcast";
 
   selectedMenuItem = 'summary';
 
@@ -95,6 +98,10 @@ export class AdminPanelComponent implements OnInit, OnDestroy {
     {
       title: 'פרסומות',
       icon: 'pricetags-outline',
+    },
+    {
+      title: 'הודעה לכולם',
+      icon: 'bell-outline',
     },
     {
       title: 'פניות',
@@ -169,7 +176,10 @@ export class AdminPanelComponent implements OnInit, OnDestroy {
       switch (event.item.icon) {
         case 'grid-outline':this.selectedMenuItem='summary';break;
         case 'info-outline':
-          this.selectedMenuItem = 'summary';
+          this.selectedMenuItem = this.info; // was routed to the summary, so the channel form could not be reached
+          break;
+        case 'bell-outline':
+          this.selectedMenuItem = this.broadcast;
           break;
         case 'settings-2-outline':
           this.selectedMenuItem = this.settings;

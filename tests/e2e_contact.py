@@ -46,7 +46,7 @@ def call(op, path, obj=None):
 def clear_rate_limit():
     try:
         subprocess.run(["docker", "compose", "-f", "docker-compose.local.yml", "exec", "-T", "redis", "sh", "-c",
-                        "for k in $(redis-cli -s /data/kvrocks.sock --scan --pattern 'contact:rate:*'); do "
+                        "for k in $(redis-cli -s /data/kvrocks.sock --scan --pattern 'contact:*'); do "
                         "redis-cli -s /data/kvrocks.sock DEL $k >/dev/null; done"],
                        capture_output=True, timeout=30, env={"MSYS_NO_PATHCONV": "1", **__import__("os").environ})
     except Exception:
@@ -55,27 +55,28 @@ def clear_rate_limit():
 
 anon = urllib.request.build_opener()
 admin = login()
+sender = login(f"sender-{uuid.uuid4().hex[:6]}@example.com")  # contact needs a logged-in sender (reply goes to his area)
 marker = "contact-test-" + uuid.uuid4().hex[:6]
 good = {"name": "בודק", "email": "test@example.com", "phone": "", "subject": marker, "message": "שלום, זו פנייה לבדיקה",
         "website": "", "elapsedMs": 8000}
 clear_rate_limit()
 try:
-    st, r = call(anon, "/api/contact", good)
+    st, r = call(sender, "/api/contact", good)
     check("valid message accepted", st == 200 and r.get("success"), st)
 
-    st, _ = call(anon, "/api/contact", {**good, "message": "hi"})
+    st, _ = call(sender, "/api/contact", {**good, "message": "hi"})
     check("too short message -> 400", st == 400, st)
-    st, _ = call(anon, "/api/contact", {**good, "email": "", "phone": ""})
+    st, _ = call(sender, "/api/contact", {**good, "email": "", "phone": ""})
     check("no email and no phone -> 400", st == 400, st)
-    st, _ = call(anon, "/api/contact", {**good, "email": "not-an-email"})
+    st, _ = call(sender, "/api/contact", {**good, "email": "not-an-email"})
     check("invalid email -> 400", st == 400, st)
-    st, _ = call(anon, "/api/contact", {**good, "message": "buy http://a.x http://b.x http://c.x http://d.x"})
+    st, _ = call(sender, "/api/contact", {**good, "message": "buy http://a.x http://b.x http://c.x http://d.x"})
     check("more than 3 links -> 400", st == 400, st)
 
-    st, r = call(anon, "/api/contact", {**good, "subject": marker + "-bot", "website": "http://spam"})
+    st, r = call(sender, "/api/contact", {**good, "subject": marker + "-bot", "website": "http://spam"})
     check("honeypot filled -> silently ignored (200)", st == 200, st)
-    st, r = call(anon, "/api/contact", {**good, "subject": marker + "-fast", "elapsedMs": 400})
-    check("submitted too fast -> silently ignored (200)", st == 200, st)
+    st, r = call(sender, "/api/contact", {**good, "subject": marker + "-fast", "elapsedMs": 400})
+    check("submitted too fast -> refused with 425, not reported as sent", st == 425, st)
 
     _, inbox = call(admin, "/api/admin/contact?status=open")
     mine = [m for m in inbox if m["subject"].startswith(marker)]
@@ -94,8 +95,9 @@ try:
               any(m["id"] == mine[0]["id"] and m["handled"] for m in allm))
 
     # Rate limit: 5 accepted per IP per hour (one already used above).
-    codes = [call(anon, "/api/contact", {**good, "subject": f"{marker}-rate{i}"})[0] for i in range(5)]
-    check("6th message within the hour -> 429", codes == [200, 200, 200, 200, 429], codes)
+    clear_rate_limit()  # the counters of the checks above (failed tries count too) must not hide the send limit
+    codes = [call(sender, "/api/contact", {**good, "subject": f"{marker}-rate{i}"})[0] for i in range(5)]
+    check("send limit: 3 per 10 minutes, then 429", codes == [200, 200, 200, 429, 429], codes)
 finally:
     _, inbox = call(admin, "/api/admin/contact?status=open")
     for m in inbox or []:

@@ -216,8 +216,8 @@ export class ChatService {
     return this.emojis;
   }
 
-  reportMessage(messageId: number, reason: string): Promise<ResponseResult> {
-    return firstValueFrom(this.http.post<ResponseResult>('/api/messages/report', { messageId, reason }));
+  reportMessage(messageId: number, reason: string, files: string[] = []): Promise<ResponseResult> {
+    return firstValueFrom(this.http.post<ResponseResult>('/api/messages/report', { messageId, reason, files }));
   }
 
   sseListener(): EventSource {

@@ -5,10 +5,26 @@
             שימו לב!<br>
             חובה לציין את הסיבה לדיווח בכדי שנוכל לטפל בדיווח.
         </strong>
-        <input [(ngModel)]="reason" nbInput fullWidth placeholder="פרט במספר מילים את הבעיה בהודעה זו..." />
+        <textarea nbInput fullWidth rows="3" [(ngModel)]="reason" maxlength="500" aria-label="סיבת הדיווח"
+            placeholder="פרטו במספר מילים את הבעיה בהודעה זו..."></textarea>
+        <div class="attach-row">
+            <input #reportFile type="file" multiple hidden accept="image/*,video/*,audio/*,application/pdf" (change)="pickFile($event)">
+            <button nbButton outline size="small" type="button" (click)="reportFile.click()" [disabled]="uploading || files.length >= maxFiles">צירוף קובץ</button>
+            @if (uploading) { <small role="status">מעלה קובץ…</small> }
+            @for (f of files; track f.id; let k = $index) {
+                <span class="file-chip">{{ f.name }} <button type="button" class="file-chip-x" (click)="removeFile(k)" [attr.aria-label]="'הסרת ' + f.name">✕</button></span>
+            }
+        </div>
+        <small class="muted">הקבצים נשמרים פרטיים: רק הצוות והמדווח רואים אותם.</small>
     </nb-card-body>
     <nb-card-footer class="d-flex justify-content-end gap-2">
-        <button nbButton status="primary" (click)="dialogRef.close()">ביטול</button>
-        <button nbButton status="danger" (click)="reportMessage()" [disabled]="!reason">דווח</button>
+        <button nbButton outline type="button" (click)="dialogRef.close()">ביטול</button>
+        <button nbButton status="danger" (click)="reportMessage()" [disabled]="!reason.trim() || sending || uploading">{{ sending ? 'שולחים…' : 'שליחת דיווח' }}</button>
     </nb-card-footer>
+<style>
+  .attach-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  .file-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .4rem .2rem .7rem; border-radius: 999px; background: rgba(166, 38, 60, .08); font-size: .82rem; }
+  .file-chip-x { border: 0; background: none; cursor: pointer; color: inherit; padding: 0 .3rem; }
+  .muted { color: var(--text-hint-color, #6b7280); }
+</style>
 </nb-card>

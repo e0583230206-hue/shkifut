@@ -49,6 +49,73 @@ markdown p {
     width: 100%;
 }
 
+// attached files of a reply being written (admin inbox, reports)
+.reply-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
+.file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    max-width: 100%;
+    padding: .2rem .4rem .2rem .7rem;
+    border-radius: 999px;
+    background: rgba(166, 38, 60, .08);
+    font-size: .82rem;
+    overflow-wrap: anywhere;
+}
+
+.file-chip-x {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: inherit;
+    padding: 0 .3rem;
+}
+
+// file card for a non-media upload (see markdown.config.ts)
+.msg-file {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    max-width: 100%;
+    margin: .35rem 0;
+    padding: .6rem .8rem;
+    border: 1px solid var(--border-basic-color-3, #d4d9e3);
+    border-radius: 10px;
+    background: var(--background-basic-color-1, #fff);
+    color: var(--text-basic-color, #1f2a3d);
+    text-decoration: none;
+}
+
+.msg-file:hover,
+.msg-file:focus-visible {
+    border-color: var(--color-primary-default, #3366ff);
+}
+
+.msg-file-icon {
+    font-size: 1.4rem;
+    flex: 0 0 auto;
+}
+
+.msg-file-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+
+.msg-file-open {
+    flex: 0 0 auto;
+    font-size: .85rem;
+    color: var(--color-primary-default, #3366ff);
+    text-decoration: underline;
+}
+
 .msg-media img,
 .msg-media video {
     display: block;
@@ -382,12 +449,16 @@ html.a11y-cursor * {
 
 /* The staff drawer reserves its own space on desktop. */
 @media(min-width:1100px){
- body.staff-chat-open app-channel nb-layout .layout,body.staff-chat-open app-my-messages nb-layout .layout,body.staff-chat-open admin-dashboard nb-layout .layout{margin-left:380px}
- body.staff-chat-open app-channel nb-layout-header nav{left:380px!important;width:calc(100% - 380px)!important}
+ body.staff-chat-open app-channel nb-layout .layout,body.staff-chat-open app-my-messages nb-layout .layout,body.staff-chat-open admin-dashboard nb-layout .layout{margin-left:380px;width:calc(100% - 380px)}
+app-channel nb-layout .layout,app-my-messages nb-layout .layout,admin-dashboard nb-layout .layout{transition:margin-left .26s ease,width .26s ease}
+ /* RTL: the narrower bar already sits at the right edge and starts at 380px; a left offset would push it out of the screen (x=760) */
+ body.staff-chat-open app-channel nb-layout-header nav{left:0!important;width:calc(100% - 380px)!important}
  body.staff-chat-open app-channel .fixed-footer{left:380px!important}
  body.staff-chat-open app-channel .ad-column{display:none!important}
+ body.staff-chat-open app-channel .dev-credit{display:none!important}
 }
 .media-release-audit{padding:8px 12px;font-size:12px;background:var(--background-basic-color-2,#f1f3f7);color:var(--text-hint-color,#657184)}
 
-body:has(app-channel) app-staff-chat .chat-launch{display:none}
+/* the channel header has its own chat button; !important because the component rule (.chat-launch with its scoped attribute) is stronger */
+body:has(app-channel) app-staff-chat .chat-launch{display:none!important}
 @media(max-width:700px){body.staff-chat-open{overflow:hidden}body.staff-chat-open .a11y-trigger{bottom:auto!important;top:100px!important;right:12px!important;width:36px!important;height:36px!important}}

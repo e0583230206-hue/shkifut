@@ -86,9 +86,14 @@ func submitContact(w http.ResponseWriter, r *http.Request) {
 	trim := strings.TrimSpace
 	req.Name, req.Email, req.Phone, req.Subject, req.Message = trim(req.Name), trim(req.Email), trim(req.Phone), trim(req.Subject), trim(req.Message)
 
-	// Bots: answer as if accepted so they learn nothing.
-	if req.Website != "" || req.ElapsedMs < contactMinFillMs {
+	// Bots that fill the hidden field: answer as if accepted, so they learn nothing.
+	if req.Website != "" {
 		writeJSON(w, Response{Success: true})
+		return
+	}
+	// A real sender who was too quick (or a script) is told plainly that nothing was saved, never "sent".
+	if req.ElapsedMs < contactMinFillMs {
+		http.Error(w, "too early", http.StatusTooEarly) // 425: the client waits a moment and sends again
 		return
 	}
 	switch {
@@ -134,6 +139,10 @@ func submitContact(w http.ResponseWriter, r *http.Request) {
 		Message: req.Message, CreatedAt: time.Now()}
 	s, _ := myUser(r) // the form is for logged-in users only (see submitContact), so the reply can reach his personal area
 	msg.UserEmail = s.Email
+	if err := checkPrivateFilesOwned(ctx, s, msg.Message); err != nil {
+		http.Error(w, "file not allowed", http.StatusBadRequest)
+		return
+	}
 	k := fmt.Sprintf("contact:%d", id)
 	if err := rdb.HSet(ctx, k, msg).Err(); err != nil {
 		http.Error(w, "error", http.StatusInternalServerError)
@@ -141,6 +150,7 @@ func submitContact(w http.ResponseWriter, r *http.Request) {
 	}
 	rdb.ZAdd(ctx, "contact:list", redis.Z{Score: float64(msg.CreatedAt.Unix()), Member: k})
 	rdb.ZAdd(ctx, "contact:open", redis.Z{Score: float64(msg.CreatedAt.Unix()), Member: k})
+	linkPrivateFiles(ctx, msg.Message, k)
 	writeJSON(w, Response{Success: true})
 }
 

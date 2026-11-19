@@ -171,7 +171,8 @@ func myItems(ctx context.Context, s Session) []myItem {
 		}
 		entries := readThread(ctx, kind, id, h)
 		seen, _ := parseStamp(h["seenReplyAt"])
-		it := myItem{Kind: kind, ID: id, CreatedAt: h["createdAt"], Status: senderStatus(kind, h), Unread: unreadFor(entries, "admin", seen)}
+		// Thread is always a list (never null): the page reads its length, and a null there broke the screen.
+		it := myItem{Kind: kind, ID: id, CreatedAt: h["createdAt"], Status: senderStatus(kind, h), Unread: unreadFor(entries, "admin", seen), Thread: []myThreadEntry{}}
 		if kind == "report" {
 			it.Text = h["reason"]
 		} else {
@@ -294,11 +295,16 @@ func postMyReply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
+	if err := checkPrivateFilesOwned(ctx, s, text); err != nil {
+		http.Error(w, "file not allowed", http.StatusBadRequest)
+		return
+	}
 	now := nowText()
 	if err := appendThread(ctx, req.Kind, req.ID, threadEntry{From: "user", Text: text, At: now}); err != nil {
 		http.Error(w, "error", http.StatusInternalServerError)
 		return
 	}
+	linkPrivateFiles(ctx, text, item)
 	rdb.HSet(ctx, item, "seenReplyAt", now) // his own message is read by him
 	if req.Kind == "contact" && h["handled"] == "1" {
 		rdb.HSet(ctx, item, "handled", false)
@@ -362,14 +368,20 @@ func writeReply(w http.ResponseWriter, r *http.Request, kind string) {
 		return
 	}
 	by := ""
-	if s, ok := myUser(r); ok {
-		by = s.Email
+	ms, _ := myUser(r)
+	if ms.Email != "" {
+		by = ms.Email
+	}
+	if err := checkPrivateFilesOwned(ctx, ms, text); err != nil {
+		http.Error(w, "file not allowed", http.StatusBadRequest)
+		return
 	}
 	now := nowText()
 	if err := appendThread(ctx, kind, req.ID, threadEntry{From: "admin", Text: text, At: now, By: by}); err != nil {
 		http.Error(w, "error", http.StatusInternalServerError)
 		return
 	}
+	linkPrivateFiles(ctx, text, item)
 	// the latest reply is also kept on the item itself (the admin lists show it)
 	rdb.HSet(ctx, item, "reply", text, "repliedAt", now, "replyBy", by)
 	rdb.RPush(ctx, item+":log", "reply|"+by+"|"+now)

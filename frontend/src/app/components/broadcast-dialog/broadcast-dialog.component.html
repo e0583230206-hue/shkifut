@@ -9,9 +9,23 @@
     <label for="bc-text">תוכן</label>
     <textarea id="bc-text" nbInput fullWidth rows="6" [(ngModel)]="text" maxlength="2000"></textarea>
     <small class="text-muted">{{ text.length }} / 2000</small>
+
+    <label for="bc-file">צירוף קבצים (עד {{ maxFiles }} קבצים)</label>
+    <input id="bc-file" type="file" multiple accept="image/*,video/*,application/pdf" [disabled]="uploading || files.length >= maxFiles" (change)="onPick($event)">
+    @if (uploading) { <small class="text-muted" role="status">מעלה קובץ… {{ uploadProgress }}%</small> }
+    @if (files.length) {
+      <ul class="attached-files" aria-label="קבצים מצורפים">
+        @for (f of files; track f.id; let i = $index) {
+          <li>
+            <span>{{ f.name }}</span>
+            <button nbButton size="tiny" status="basic" type="button" (click)="removeFile(i)" [attr.aria-label]="'הסרת ' + f.name">הסר</button>
+          </li>
+        }
+      </ul>
+    }
   </nb-card-body>
   <nb-card-footer class="d-flex justify-content-end gap-2">
     <button nbButton (click)="dialogRef.close()">ביטול</button>
-    <button nbButton status="primary" (click)="send()" [disabled]="!valid || sending">שלח לכולם</button>
+    <button nbButton status="primary" (click)="send()" [disabled]="!valid || sending || uploading">שלח לכולם</button>
   </nb-card-footer>
 </nb-card>

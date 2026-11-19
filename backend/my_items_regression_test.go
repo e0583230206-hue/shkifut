@@ -55,3 +55,30 @@ func TestMyItemsOwnOnlyNewestFirst(t *testing.T) {
 		t.Fatalf("kinds: %+v", items)
 	}
 }
+
+// Regression: an item with no replies must send "thread": [] (never null). The personal page reads its length;
+// a null there broke the screen, so the reader's "שלח" never reached the server.
+func TestMyItemsEmptyThreadIsAList(t *testing.T) {
+	ctx := context.Background()
+	reader := Session{ID: "regression-empty-thread", Email: "regression-empty-thread@example.test"}
+	key := "report:9300010"
+	rdb.HSet(ctx, key, map[string]any{"id": 9300010, "reporterId": reader.ID, "reason": "no reply yet", "createdAt": "2026-11-19T10:00:00Z"})
+	rdb.ZAdd(ctx, "reports:list", redis.Z{Score: 1010 + 4102444800, Member: key})
+	defer func() {
+		rdb.Del(ctx, key)
+		rdb.ZRem(ctx, "reports:list", key)
+	}()
+
+	for _, it := range myItems(ctx, reader) {
+		if it.ID == 9300010 {
+			if it.Thread == nil {
+				t.Fatal("Thread is nil: it would be sent as null")
+			}
+			if len(it.Thread) != 0 {
+				t.Fatalf("expected no replies, got %d", len(it.Thread))
+			}
+			return
+		}
+	}
+	t.Fatal("the item was not listed")
+}

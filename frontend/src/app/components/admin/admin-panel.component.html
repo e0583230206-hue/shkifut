@@ -21,6 +21,9 @@
               </section>}
               @if(owner){<section class="work-note"><h3>ניהול הצוות</h3><p>בעמוד ההרשאות ניתן להגדיר לכל איש צוות את השם שיופיע בפעולות ובצ׳אט.</p><button (click)="selectedMenuItem=users">הרשאות ושמות הצוות</button></section>}
             }
+            @case (broadcast) {
+            <app-broadcast-panel></app-broadcast-panel>
+            }
             @case (info) {
             <app-channel-info-form></app-channel-info-form>
             }

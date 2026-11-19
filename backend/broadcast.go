@@ -7,7 +7,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -21,10 +23,55 @@ const (
 )
 
 type broadcast struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
-	Text  string `json:"text"`
-	At    string `json:"at"`
+	ID    int64           `json:"id"`
+	Title string          `json:"title"`
+	Text  string          `json:"text"`
+	At    string          `json:"at"`
+	Files []broadcastFile `json:"files"`
+}
+
+// broadcastFile: an uploaded file attached to a general message. Its name and kind come from the file's own metadata
+// (never from the request). Readers open it through /api/files, which applies the same moderation as everywhere else.
+type broadcastFile struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"` // "image", "video" or "file"
+}
+
+const broadcastFilesMax = 4
+
+var broadcastFileID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// broadcastFilesFrom: checks the attached ids and reads each file's name and kind from its metadata.
+func broadcastFilesFrom(ids []string) ([]broadcastFile, error) {
+	if len(ids) > broadcastFilesMax {
+		return nil, errors.New("too many files")
+	}
+	out := []broadcastFile{}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if !broadcastFileID.MatchString(id) || seen[id] {
+			return nil, errors.New("invalid file")
+		}
+		seen[id] = true
+		meta, err := readMetadata(id)
+		if err != nil {
+			return nil, errors.New("file not found")
+		}
+		kind := metaString(meta, "type")
+		if kind != "image" && kind != "video" {
+			kind = "file"
+		}
+		name := metaString(meta, "filename")
+		if name == "" {
+			name = "קובץ"
+		}
+		if len([]rune(name)) > 150 {
+			name = string([]rune(name)[:150])
+		}
+		out = append(out, broadcastFile{ID: id, Name: name, Kind: kind})
+	}
+	return out, nil
 }
 
 // notifKey: the per-user counters (the email is lower-cased, like the presence records).
@@ -45,11 +92,17 @@ func createBroadcast(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	var req struct {
-		Title string `json:"title"`
-		Text  string `json:"text"`
+		Title string   `json:"title"`
+		Text  string   `json:"text"`
+		Files []string `json:"files"` // ids of files uploaded through /api/admin/upload
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	files, err := broadcastFilesFrom(req.Files)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	title, ok := cleanText(req.Title, broadcastTitleMax)
@@ -73,7 +126,8 @@ func createBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	key := "broadcast:" + strconv.FormatInt(id, 10)
 	at := nowText()
-	if err := rdb.HSet(ctx, key, "id", id, "title", title, "text", text, "at", at, "by", by).Err(); err != nil {
+	rawFiles, _ := json.Marshal(files)
+	if err := rdb.HSet(ctx, key, "id", id, "title", title, "text", text, "at", at, "by", by, "files", string(rawFiles)).Err(); err != nil {
 		http.Error(w, "error", http.StatusInternalServerError)
 		return
 	}
@@ -101,7 +155,11 @@ func getMyBroadcasts(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		id, _ := strconv.ParseInt(h["id"], 10, 64)
-		out = append(out, broadcast{ID: id, Title: h["title"], Text: h["text"], At: h["at"]})
+		files := []broadcastFile{}
+		if h["files"] != "" {
+			_ = json.Unmarshal([]byte(h["files"]), &files)
+		}
+		out = append(out, broadcast{ID: id, Title: h["title"], Text: h["text"], At: h["at"], Files: files})
 	}
 	writeJSON(w, out)
 }

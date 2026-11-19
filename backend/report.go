@@ -8,10 +8,19 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"channel/formlimits"
 )
+
+// reportedAuthorEmail: the e-mail of the author of a reported message, if the message has one. Empty when the author is not an address.
+func reportedAuthorEmail(authorId string) string {
+	if strings.Contains(authorId, "@") && !strings.ContainsAny(authorId, " \t\r\n") {
+		return authorId
+	}
+	return ""
+}
 
 type Report struct {
 	Id            int64     `json:"id" redis:"id"`
@@ -60,8 +69,9 @@ func reportMessage(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, reportBodyMax)
 	defer r.Body.Close()
 	var in struct {
-		MessageId int64  `json:"messageId"`
-		Reason    string `json:"reason"`
+		MessageId int64    `json:"messageId"`
+		Reason    string   `json:"reason"`
+		Files     []string `json:"files"` // optional private attachments (ids uploaded by this person)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		var tooBig *http.MaxBytesError
@@ -80,6 +90,15 @@ func reportMessage(w http.ResponseWriter, r *http.Request) {
 	if in.MessageId <= 0 {
 		http.Error(w, "Invalid message", http.StatusBadRequest)
 		return
+	}
+	// private attachments: this person's own uploads only; they are written into the report's text as links
+	fileEmbeds, err := privateFileEmbedLines(ctx, s, in.Files)
+	if err != nil {
+		http.Error(w, "file not allowed", http.StatusBadRequest)
+		return
+	}
+	if fileEmbeds != "" {
+		reason = reason + string(rune(10)) + fileEmbeds
 	}
 	if n, err := rdb.Exists(ctx, fmt.Sprintf("messages:%d", in.MessageId)).Result(); err != nil || n == 0 {
 		http.Error(w, "Message not found", http.StatusNotFound)
@@ -110,12 +129,15 @@ func reportMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	report := Report{MessageId: in.MessageId, Reason: reason, CreatedAt: time.Now(), ReporterID: s.ID, ReportedEmail: s.Email, ReporterName: s.Username}
+	// The reported party is the AUTHOR of the message, not the reporter. Only an address is stored; "Anonymous" (bridge posts) stays empty.
+	author, _ := rdb.HGet(ctx, fmt.Sprintf("messages:%d", in.MessageId), "authorId").Result()
+	report := Report{MessageId: in.MessageId, Reason: reason, CreatedAt: time.Now(), ReporterID: s.ID, ReportedEmail: reportedAuthorEmail(author), ReporterName: s.Username}
 	if err := dbReportMessage(ctx, &report); err != nil {
 		log.Println("Error saving report:", err)
 		http.Error(w, "Error saving report", http.StatusInternalServerError)
 		return
 	}
+	linkPrivateFiles(ctx, reason, fmt.Sprintf("report:%d", report.Id))
 
 	var response Response
 	response.Success = true

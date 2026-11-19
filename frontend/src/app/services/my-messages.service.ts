@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ResponseResult } from '../models/response-result.model';
+import { PrivateFile } from './private-file';
 
 export type ItemKind = 'report' | 'contact';
 
@@ -30,6 +31,7 @@ export interface Broadcast {
   title: string;
   text: string;
   at: string;
+  files?: { id: string; name: string; kind: 'image' | 'video' | 'file' }[];
 }
 
 export interface MySummary {
@@ -66,5 +68,12 @@ export class MyMessagesService {
 
   reply(kind: ItemKind, id: number, text: string) {
     return firstValueFrom(this.http.post<ResponseResult>('/api/my/messages/reply', { kind, id, text }));
+  }
+
+  // A private attachment for a conversation (readers and staff alike). Only the server decides who can open it.
+  uploadPrivateFile(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return firstValueFrom(this.http.post<PrivateFile>('/api/my/files', form));
   }
 }

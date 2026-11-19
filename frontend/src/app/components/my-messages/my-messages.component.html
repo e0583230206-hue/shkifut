@@ -32,6 +32,15 @@
               @if (isNew(i)) { <span class="chip new">חדש</span> }
             </div>
             <div class="body">{{ b.text }}</div>
+            @for (f of b.files ?? []; track f.id) {
+              @if (f.kind === 'image') {
+                <img class="broadcast-media" [src]="'/api/files/' + f.id" [alt]="f.name" loading="lazy">
+              } @else if (f.kind === 'video') {
+                <video class="broadcast-media" controls preload="metadata" [src]="'/api/files/' + f.id"></video>
+              } @else {
+                <a class="broadcast-file" [href]="'/api/files/' + f.id" target="_blank" rel="noopener">📎 {{ f.name }}</a>
+              }
+            }
             <small class="muted">{{ b.at | messageTime }}</small>
           </article>
         }
@@ -42,7 +51,7 @@
       <div class="section-heading"><h2>הפניות שלי</h2><button nbButton size="small" (click)="newContact()">פנייה חדשה לצוות</button></div>
       @if (selected; as s) {
         <section class="thread-view">
-          <button nbButton ghost size="small" class="back-link" (click)="back()">חזרה לרשימה</button>
+          <button nbButton outline size="small" class="back-link" (click)="back()">חזרה לרשימה</button>
           <article class="card">
             <div class="card-top">
               <h2>{{ s.kind === 'report' ? 'דיווח' : (s.subject || 'פנייה') }}</h2>
@@ -52,12 +61,12 @@
             <div class="bubbles">
               <div class="bubble user first">
                 <div class="who">אתם</div>
-                <div class="text">{{ s.text }}</div>
+                <app-thread-text [text]="s.text"></app-thread-text>
               </div>
               @for (m of s.thread; track $index) {
                 <div class="bubble" [class.user]="m.from === 'user'" [class.admin]="m.from === 'admin'">
                   <div class="who">{{ m.from === 'admin' ? 'צוות שקיפות' : 'אתם' }}</div>
-                  <div class="text">{{ m.text }}</div>
+                  <app-thread-text [text]="m.text"></app-thread-text>
                   <small class="muted">{{ m.at | messageTime }}</small>
                 </div>
               }
@@ -65,10 +74,28 @@
                 <div class="muted waiting">ממתין לתשובה מהצוות.</div>
               }
             </div>
-            <div class="composer">
-              <textarea nbInput fullWidth rows="3" [(ngModel)]="reply" maxlength="2000" aria-label="תשובה לפנייה" placeholder="כתבו הודעה..."></textarea>
-              <button nbButton status="primary" (click)="send(s)" [disabled]="!reply.trim() || sending">שלח</button>
-            </div>
+            <form class="composer" (ngSubmit)="send(s)" aria-label="כתיבת תשובה לצוות">
+              <label class="composer-label" for="reply-text">תשובה לצוות</label>
+              <textarea id="reply-text" nbInput fullWidth rows="3" [(ngModel)]="reply" name="reply" maxlength="2000"
+                (keydown.control.enter)="send(s)" placeholder="כתבו את התשובה כאן..."></textarea>
+              <div class="attach-row">
+                <input #replyFile type="file" multiple hidden accept="image/*,video/*,audio/*,application/pdf" (change)="pickFile($event)">
+                <button nbButton outline size="small" type="button" class="attach-btn" (click)="replyFile.click()"
+                  [disabled]="uploading || sending || pending.length >= maxFiles">צירוף קובץ</button>
+                @if (uploading) { <small class="muted" role="status">מעלה קובץ…</small> }
+                @for (p of pending; track p.id; let k = $index) {
+                  <span class="file-chip">{{ p.name }}<button type="button" class="file-chip-x" (click)="removePending(k)" [attr.aria-label]="'הסרת ' + p.name">✕</button></span>
+                }
+              </div>
+              <div class="composer-foot">
+                <small class="composer-status" [class.error]="sendError" aria-live="polite">
+                  {{ sendError || (sending ? 'שולחים…' : reply.length + ' / 2000 · Ctrl+Enter לשליחה') }}
+                </small>
+                <button nbButton type="submit" status="primary" class="send-btn" [disabled]="(!reply.trim() && !pending.length) || sending || uploading">
+                  {{ sending ? 'שולחים…' : 'שלח תשובה' }}
+                </button>
+              </div>
+            </form>
           </article>
         </section>
       } @else {
@@ -85,7 +112,7 @@
                   <span class="chip" [class.done]="i.status !== 'open'">{{ statusLabel(i) }}</span>
                 </div>
               </div>
-              <div class="snippet">{{ i.text }}</div>
+              <div class="snippet">{{ preview(i.text) }}</div>
               <small class="muted">{{ i.createdAt | messageTime }}</small>
             </article>
           }

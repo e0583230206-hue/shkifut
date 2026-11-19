@@ -1,0 +1,197 @@
+// Staff and permissions: one visual language with the rest of the site (ink, red and gold), RTL, and usable on a phone.
+$ink: #1f2a3d;
+$muted: #68768a;
+$line: #e1e6ee;
+$surface: #ffffff;
+$page: #f5f6fa;
+$red: #aa3046;
+$gold: #c3a15c;
+$owner: #7a4b12;
+$m1: #2c5aa0;
+$m2: #3c7a5a;
+$writer: #6b4fa0;
+
+:host { display: block; }
+
+.staff-admin {
+  color: $ink;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding-bottom: 5rem; // room for the save bar
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  h2 { margin: 0 0 .25rem; font-size: 1.35rem; }
+  .intro { margin: 0; color: $muted; line-height: 1.6; max-width: 46rem; }
+}
+
+.pill-btn { border-radius: 999px; min-width: 7.5rem; }
+
+// Roles legend
+.roles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: .75rem;
+}
+
+.role-card {
+  padding: .9rem 1rem;
+  border: 1px solid $line;
+  border-radius: 14px;
+  background: $surface;
+  box-shadow: 0 2px 10px #22334408;
+
+  p { margin: .45rem 0 0; color: $muted; font-size: .88rem; line-height: 1.5; }
+}
+
+.role-tag {
+  display: inline-block;
+  padding: .2rem .65rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.tag-owner { background: $owner; }
+.tag-m1 { background: $m1; }
+.tag-m2 { background: $m2; }
+.tag-writer { background: $writer; }
+
+// Panels (new member form and each staff member)
+.panel {
+  padding: 1.1rem 1.15rem;
+  border: 1px solid $line;
+  border-radius: 16px;
+  background: $surface;
+  box-shadow: 0 4px 16px #22334408;
+}
+
+.new-user h3 { margin: 0 0 .9rem; font-size: 1.05rem; }
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: .9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  margin-top: .9rem;
+
+  > span,
+  > .field-label {
+    font-size: .85rem;
+    font-weight: 700;
+  }
+
+  em { color: $red; font-style: normal; }
+}
+
+.hint { color: $muted; font-size: .76rem; }
+
+// Role toggles: pressable chips, clear on/off state
+.role-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.role-toggle {
+  padding: .45rem .9rem;
+  border: 1px solid $line;
+  border-radius: 999px;
+  background: $page;
+  color: $muted;
+  font: inherit;
+  font-size: .86rem;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+
+  &:hover { border-color: $gold; color: $ink; }
+  &:focus-visible { outline: 2px solid $gold; outline-offset: 2px; }
+
+  &.on {
+    border-color: $red;
+    background: $red;
+    color: #fff;
+    font-weight: 700;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+
+  &.end { justify-content: flex-end; }
+}
+
+// Staff list
+.staff-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.staff-card { display: flex; flex-direction: column; }
+
+.staff-id {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+
+  strong { display: block; font-size: 1rem; overflow-wrap: anywhere; }
+  small { display: block; color: $muted; overflow-wrap: anywhere; }
+}
+
+.avatar {
+  flex: 0 0 auto;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #202d43, $red);
+  color: #fff;
+  font-weight: 800;
+}
+
+.empty { color: $muted; text-align: center; padding: 2rem 0; }
+
+// Save bar, always visible at the bottom of the screen
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: .5rem;
+  padding: .85rem 1rem;
+  border: 1px solid $line;
+  border-radius: 14px;
+  background: $surface;
+  box-shadow: 0 -6px 20px #22334412;
+}
+
+.save-note { color: $muted; font-size: .88rem; }
+
+@media (max-width: 600px) {
+  .staff-list { grid-template-columns: 1fr; }
+  .save-bar { justify-content: center; text-align: center; }
+  .pill-btn { min-width: 0; flex: 1 1 auto; }
+}

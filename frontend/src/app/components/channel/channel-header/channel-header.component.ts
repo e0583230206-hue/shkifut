@@ -82,7 +82,6 @@ export class ChannelHeaderComponent implements OnInit {
         ...(this.myTotal > 0 ? { badge: { text: this.myTotal > 9 ? '9+' : String(this.myTotal), status: 'success' as const } } : {}),
       },
       ...(this.work.waitingCount>0 ? [{title:'מדיה ממתינה לאישור ('+this.work.waitingCount+')',icon:'clock-outline'}] : []),
-      ...(this._userInfo?.privileges?.['admin'] ? [{ title: 'הודעה לכל המשתמשים', icon: 'megaphone-outline' }] : []),
       {
         title: 'התנתק',
         icon: 'log-out',

@@ -22,6 +22,14 @@
     <label for="contact-message">הודעה *</label>
     <textarea id="contact-message" nbInput fullWidth rows="5" [(ngModel)]="form.message" maxlength="5000"
       required></textarea>
+    <div class="attach-row">
+      <input #contactFile type="file" multiple hidden accept="image/*,video/*,audio/*,application/pdf" (change)="pickFile($event)">
+      <button nbButton outline size="small" type="button" (click)="contactFile.click()" [disabled]="uploading || pending.length >= maxFiles">צירוף קובץ</button>
+      @if (uploading) { <small role="status">מעלה קובץ…</small> }
+      @for (p of pending; track p.id; let k = $index) {
+        <span class="file-chip">{{ p.name }} <button type="button" class="file-chip-x" (click)="removePending(k)" [attr.aria-label]="'הסרת ' + p.name">✕</button></span>
+      }
+    </div>
 
     <!-- Honeypot: hidden from people and screen readers; bots fill every field. -->
     <div class="hp" aria-hidden="true">

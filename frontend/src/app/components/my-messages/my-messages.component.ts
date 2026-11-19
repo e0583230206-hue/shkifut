@@ -1,5 +1,6 @@
 import { NotificationsService } from '../../services/notifications.service';
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NbButtonModule, NbCardModule, NbInputModule, NbToastrService } from '@nebular/theme';
@@ -13,17 +14,22 @@ import { PersonalService } from '../../services/personal.service';
 import { ActivatedRoute } from '@angular/router';
 import { NbDialogService, NbLayoutModule } from '@nebular/theme';
 import { ContactComponent } from '../channel/contact/contact.component';
+import { PrivateFile, fileEmbed, previewText } from '../../services/private-file';
+import { ThreadTextComponent } from '../shared/thread-text/thread-text.component';
 
 type Tab = 'news' | 'mine' | 'saved' | 'settings';
 
 // The user's personal area: general messages from the channel, and his own reports and messages with their conversations.
 @Component({
   selector: 'app-my-messages',
-  imports: [NbLayoutModule, NbCardModule, NbButtonModule, NbInputModule, FormsModule, MessageTimePipe],
+  imports: [NbLayoutModule, NbCardModule, NbButtonModule, NbInputModule, FormsModule, MessageTimePipe, ThreadTextComponent],
   templateUrl: './my-messages.component.html',
   styleUrl: './my-messages.component.scss',
 })
 export class MyMessagesComponent implements OnInit {
+  /** the list shows attached files as short labels, not as their links */
+  readonly preview = previewText;
+
   get isStaff(){return ['admin','moderator','reviewer','writer'].some(p=>this.auth.userInfo?.privileges?.[p]);}
   tab: Tab = 'mine';
   preferenceSaving = false;
@@ -58,7 +64,28 @@ export class MyMessagesComponent implements OnInit {
     public notifications:NotificationsService,
     private route: ActivatedRoute,
     private dialogs: NbDialogService,
-  ) { }
+    private destroyRef: DestroyRef,
+  ) {
+    // A reply that arrives while this page is open (the counter is polled): reload the list, so the card and the tab show it
+    // without a page reload. The first value only records the starting count.
+    this.personal.summary$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(s => {
+      if (this.lastReplies !== undefined && s.replies !== this.lastReplies) void this.reloadItems();
+      this.lastReplies = s.replies;
+    });
+  }
+
+  private lastReplies?: number;
+
+  private async reloadItems() {
+    try {
+      const items = await this.myMessages.list();
+      this.items = items;
+      if (this.selected) {
+        const same = this.selected;
+        this.selected = items.find(i => i.kind === same.kind && i.id === same.id) ?? same;
+      }
+    } catch { /* keep the list we have */ }
+  }
 
   async ngOnInit() {
     this.loading = true; this.error = false;
@@ -124,6 +151,7 @@ export class MyMessagesComponent implements OnInit {
   async open(i: MyItem) {
     this.selected = i;
     this.reply = '';
+    this.sendError = '';
     if (i.unread > 0) {
       try { await this.myMessages.markSeen(i.kind, i.id); i.unread = 0; await this.personal.refresh(); }
       catch { this.toastrService.warning('', 'לא הצלחנו לסמן את התשובה כנקראה'); }
@@ -134,18 +162,53 @@ export class MyMessagesComponent implements OnInit {
     this.selected = undefined;
   }
 
+  /** the error under the reply box; the text the reader wrote stays in the box so nothing is lost */
+  sendError = '';
+
+  /** files picked for the reply; each is uploaded as it is picked and sent as a link with the reply */
+  pending: PrivateFile[] = [];
+  uploading = false;
+  readonly maxFiles = 4;
+
+  async pickFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const picked = Array.from(input.files ?? []);
+    input.value = '';
+    for (const f of picked) {
+      if (this.pending.length >= this.maxFiles) {
+        this.toastrService.warning('', `אפשר לצרף עד ${this.maxFiles} קבצים לתשובה`);
+        break;
+      }
+      this.uploading = true;
+      try {
+        this.pending = [...this.pending, await this.myMessages.uploadPrivateFile(f)];
+      } catch {
+        this.toastrService.danger('', `הקובץ "${f.name}" לא נשלח. ייתכן שסוגו לא נתמך`);
+      } finally {
+        this.uploading = false;
+      }
+    }
+  }
+
+  removePending(index: number) {
+    this.pending = this.pending.filter((_, i) => i !== index);
+  }
+
   async send(i: MyItem) {
-    const text = this.reply.trim();
-    if (!text || this.sending) return;
+    const text = [this.reply.trim(), ...this.pending.map(fileEmbed)].filter(Boolean).join('\n');
+    if (!text || this.sending || this.uploading) return;
     this.sending = true;
+    this.sendError = '';
     try {
       await this.myMessages.reply(i.kind, i.id, text);
-      i.thread = [...i.thread, { from: 'user', text, at: new Date().toISOString() }];
+      i.thread = [...(i.thread || []), { from: 'user', text, at: new Date().toISOString() }];
       if (i.status !== 'open') i.status = 'open';
       this.reply = '';
+      this.pending = [];
+      this.toastrService.success('', 'התשובה נשלחה לצוות');
       await this.personal.refresh();
-    } catch {
-      this.toastrService.danger('', 'שגיאה בשליחת ההודעה, נסו שוב');
+    } catch (err: any) {
+      this.sendError = err?.status === 401 ? 'נדרשת התחברות מחדש כדי לשלוח' : 'לא נשלח. בדקו את החיבור ונסו שוב';
     } finally {
       this.sending = false;
     }

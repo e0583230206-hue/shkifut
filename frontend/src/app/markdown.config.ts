@@ -83,6 +83,11 @@ const renderer = new MarkedRenderer();
 
 //https://github.com/jfcere/ngx-markdown/issues/79#issuecomment-2484682034
 renderer.link = ({ href, text }) => {
+  // A file that is not a picture, a video or a sound (PDF, Word, ...) is uploaded as [name](/api/files/...):
+  // show it as a file card with its name and an icon, not as a bare link in the text.
+  if (href && href.startsWith('/api/files/')) {
+    return `<a class="msg-file" target="_blank" rel="noopener" href="${href}"><span class="msg-file-icon" aria-hidden="true">📎</span><span class="msg-file-name">${text}</span><span class="msg-file-open">פתיחה</span></a>`;
+  }
   return `<a target="_blank" href="${href}">${text}</a>`;
 }
 //renderer.paragraph = ({ tokens }) => Parser.parseInline(tokens);

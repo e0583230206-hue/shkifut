@@ -59,6 +59,7 @@ func main() {
 	startMediaCleanup()
 	startPresenceCleanup()
 	startStaffCleanup()
+	startPrivateCleanup()
 	go sweepHeldMessages()                  // HOLD_VIDEOS_UNTIL_APPROVED: releases held messages whose videos were approved while the backend was down
 	backfillOnStartup() // BACKFILL_FILE_INDEX=1 only: builds the file index once (file_msgs_index.go)
 	warmWaiting()                           // the first count of what waits for an approver is done now, not at the first page that asks
@@ -107,6 +108,8 @@ func main() {
 		r.Get("/api/my/messages", getMyMessages) // the personal area: only his own reports and contact messages
 		r.Post("/api/my/messages/seen", markMyReplySeen)
 		r.Post("/api/my/messages/reply", postMyReply)
+		r.Post("/api/my/files", uploadPrivateFile)     // private attachments of personal conversations (never public)
+		r.Get("/api/my/files/{id}", servePrivateFile)  // checked per request: uploader, staff, or the conversation's owner
 		r.Get("/api/my/summary", getMySummary)
 		r.Get("/api/staff/messages", protectedWithStaff(getStaffMessages))
 		r.Post("/api/staff/messages", protectedWithStaff(sendStaffMessage))

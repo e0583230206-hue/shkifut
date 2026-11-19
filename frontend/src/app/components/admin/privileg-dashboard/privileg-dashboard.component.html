@@ -1,123 +1,110 @@
-<nb-card>
-  <nb-card-header>
-    ניהול הרשאות משתמשים
-  </nb-card-header>
-  <nb-card-body>
-    <nb-card>
-      <nb-card-header>
-        <span>הוספת משתמש מורשה חדש</span>
-      </nb-card-header>
-      <nb-card-body>
-        @if (!addingNewUser) {
-          <button nbButton status="primary" (click)="addingNewUser = true">
-            <nb-icon icon="plus"></nb-icon>
-            הוסף מורשה
-          </button>
-        }
-
-        @if (addingNewUser) {
-          <div class="d-flex flex-column gap-2">
-            <div>
-              <span>שם משתמש:</span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="newUser.username" disabled><br>
-              <small>
-                מתעדכן עם כניסת המשתמש למערכת
-              </small>
-            </div>
-            <div>
-              <span>כתובת מייל:</span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="newUser.email">
-            </div>
-            <div>
-              <span>שם שיופיע בעת פרסום הודעות:</span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="newUser.publicName">
-            </div>
-            <div>
-              <span>הרשאות:</span>
-              <div class="d-flex flex-column">
-                <nb-checkbox [(ngModel)]="newUser.privileges['admin']">מנהל ראשי</nb-checkbox>
-                <nb-checkbox [(ngModel)]="newUser.privileges['moderator']">מנהל 1</nb-checkbox>
-                <nb-checkbox [(ngModel)]="newUser.privileges['reviewer']">מנהל 2</nb-checkbox>
-                <nb-checkbox [(ngModel)]="newUser.privileges['writer']">כותב</nb-checkbox>
-              </div>
-              <small class="text-muted d-block mt-1 roles-help">
-                <strong>מנהל 1:</strong> פותח, מטשטש ומאשר תמונות וסרטונים (כולל טשטוש ידני), קורא את הודעות "צור קשר" ורואה כמה מחוברים.<br>
-                <strong>מנהל 2:</strong> רק פותח, מטשטש ומאשר תמונות וסרטונים (כולל טשטוש ידני). בלי "צור קשר", בלי מחוברים ובלי הגדרות.<br>
-                <strong>מנהל ראשי:</strong> הכל, כולל הגדרות והרשאות.
-              </small>
-            </div>
-            <div class="d-flex gap-2">
-              <button nbButton status="primary" size="small" (click)="saveNewUser()">
-                <nb-icon icon="plus"></nb-icon>
-                הוסף משתמש
-              </button>
-              <button nbButton status="danger" size="small" (click)="resetNewUser()">
-                <nb-icon icon="close"></nb-icon>
-                ביטול
-              </button>
-            </div>
-          </div>
-        }
-      </nb-card-body>
-    </nb-card>
-
-
-    @for (item of privilegeUsersList; track $index) {
-
-      <nb-card>
-        <nb-card-body>
-          <div class="d-flex flex-column gap-2">
-            <div>
-              <span>
-                שם משתמש:
-              </span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="item.username" disabled>
-            </div>
-            <div>
-              <span>
-                כתובת מייל:
-              </span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="item.email" disabled>
-            </div>
-            <div>
-              <span>
-                שם שיופיע בעת פרסום הודעות:
-              </span><br>
-              <input nbInput fieldSize="small" type="text" [(ngModel)]="item.publicName">
-            </div>
-            <div>
-              <span>
-                הרשאות:
-              </span>
-              <div class="d-flex flex-column">
-                <nb-checkbox [(ngModel)]="item.privileges['admin']">
-                  מנהל ראשי
-                </nb-checkbox>
-                <nb-checkbox [(ngModel)]="item.privileges['moderator']">
-                  מנהל 1
-                </nb-checkbox>
-                <nb-checkbox [(ngModel)]="item.privileges['reviewer']">
-                  מנהל 2
-                </nb-checkbox>
-                <nb-checkbox [(ngModel)]="item.privileges['writer']">
-                  כותב
-                </nb-checkbox>
-              </div>
-            </div>
-            <div>
-              <button nbButton status="danger" size="small" (click)="deleteUser($index)"
-                [disabled]="!authService.userInfo?.privileges?.['admin']">
-                <nb-icon icon="trash-2"></nb-icon>
-                מחק משתמש
-              </button>
-            </div>
-          </div>
-        </nb-card-body>
-      </nb-card>
+<section class="staff-admin" dir="rtl" aria-labelledby="staff-title">
+  <header class="page-head">
+    <div>
+      <h2 id="staff-title">ניהול צוות והרשאות</h2>
+      <p class="intro">כאן קובעים מי בצוות הערוץ, מה מותר לו לעשות, ואיזה שם יופיע לצד הפעולות שלו.
+        לכל איש צוות אפשר לבחור כמה הרשאות יחד.</p>
+    </div>
+    @if (!addingNewUser) {
+      <button nbButton status="primary" class="pill-btn" type="button" (click)="addingNewUser = true">
+        הוספת מורשה
+      </button>
     }
-  </nb-card-body>
-  <nb-card-footer>
-    <button nbButton status="primary" (click)="saveChanges()"
-    [disabled]="!authService.userInfo?.privileges?.['admin']">שמור</button>
-  </nb-card-footer>
-</nb-card>
+  </header>
+
+  <!-- Roles: what each one can do -->
+  <div class="roles-grid" role="list" aria-label="תיאור ההרשאות">
+    <article class="role-card" role="listitem">
+      <span class="role-tag tag-owner">מנהל ראשי</span>
+      <p>ניהול הגדרות, הרשאות והודעות לכל המשתמשים. בדיקת מדיה, טיפול בפניות וכתיבה דורשים את ההרשאות הנוספות המתאימות.</p>
+    </article>
+    <article class="role-card" role="listitem">
+      <span class="role-tag tag-m1">מנהל 1</span>
+      <p>פותח, מטשטש ומאשר מדיה (כולל טשטוש ידני), קורא "צור קשר" ורואה מחוברים.</p>
+    </article>
+    <article class="role-card" role="listitem">
+      <span class="role-tag tag-m2">מנהל 2</span>
+      <p>פותח, מטשטש ומאשר מדיה (כולל טשטוש ידני). בלי "צור קשר", בלי מחוברים ובלי הגדרות.</p>
+    </article>
+    <article class="role-card" role="listitem">
+      <span class="role-tag tag-writer">כותב</span>
+      <p>כותב ומפרסם הודעות בערוץ, כולל צירוף תמונות וקבצים.</p>
+    </article>
+  </div>
+
+  <!-- New staff member -->
+  @if (addingNewUser) {
+    <form class="panel new-user" (ngSubmit)="saveNewUser()" aria-labelledby="new-user-title">
+      <h3 id="new-user-title">מורשה חדש</h3>
+      <div class="field-grid">
+        <label class="field">
+          <span>שם משתמש</span>
+          <input nbInput fullWidth type="text" [(ngModel)]="newUser.username" name="nu-username" disabled>
+          <small class="hint">מתעדכן עם כניסת המשתמש למערכת</small>
+        </label>
+        <label class="field">
+          <span>כתובת מייל <em aria-hidden="true">*</em></span>
+          <input nbInput fullWidth type="email" [(ngModel)]="newUser.email" name="nu-email" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span>שם שיופיע בעת פרסום הודעות</span>
+          <input nbInput fullWidth type="text" [(ngModel)]="newUser.publicName" name="nu-public">
+        </label>
+      </div>
+      <div class="field">
+        <span class="field-label" id="nu-roles">הרשאות</span>
+        <div class="role-toggles" role="group" aria-labelledby="nu-roles">
+          <button type="button" class="role-toggle" [class.on]="newUser.privileges['admin']" [attr.aria-pressed]="!!newUser.privileges['admin']" (click)="toggleRole(newUser, 'admin')">מנהל ראשי</button>
+          <button type="button" class="role-toggle" [class.on]="newUser.privileges['moderator']" [attr.aria-pressed]="!!newUser.privileges['moderator']" (click)="toggleRole(newUser, 'moderator')">מנהל 1</button>
+          <button type="button" class="role-toggle" [class.on]="newUser.privileges['reviewer']" [attr.aria-pressed]="!!newUser.privileges['reviewer']" (click)="toggleRole(newUser, 'reviewer')">מנהל 2</button>
+          <button type="button" class="role-toggle" [class.on]="newUser.privileges['writer']" [attr.aria-pressed]="!!newUser.privileges['writer']" (click)="toggleRole(newUser, 'writer')">כותב</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button nbButton status="primary" type="submit" class="pill-btn" [disabled]="!newUser.email">הוספה לרשימה</button>
+        <button nbButton outline type="button" class="pill-btn" (click)="resetNewUser()">ביטול</button>
+      </div>
+    </form>
+  }
+
+  <!-- Current staff -->
+  @if (!privilegeUsersList.length) {
+    <p class="empty">אין עדיין מורשים בערוץ.</p>
+  }
+  <div class="staff-list">
+    @for (item of privilegeUsersList; track $index; let i = $index) {
+      <article class="panel staff-card">
+        <div class="staff-id">
+          <span class="avatar" aria-hidden="true">{{ initials(item) }}</span>
+          <div>
+            <strong>{{ item.username || item.email }}</strong>
+            <small>{{ item.email }}</small>
+          </div>
+        </div>
+        <label class="field">
+          <span>שם שיופיע בעת פרסום הודעות</span>
+          <input nbInput fullWidth type="text" [(ngModel)]="item.publicName" [name]="'pub-' + i">
+        </label>
+        <div class="field">
+          <span class="field-label" [id]="'roles-' + i">הרשאות</span>
+          <div class="role-toggles" role="group" [attr.aria-labelledby]="'roles-' + i">
+            <button type="button" class="role-toggle" [class.on]="item.privileges['admin']" [attr.aria-pressed]="!!item.privileges['admin']" (click)="toggleRole(item, 'admin')">מנהל ראשי</button>
+            <button type="button" class="role-toggle" [class.on]="item.privileges['moderator']" [attr.aria-pressed]="!!item.privileges['moderator']" (click)="toggleRole(item, 'moderator')">מנהל 1</button>
+            <button type="button" class="role-toggle" [class.on]="item.privileges['reviewer']" [attr.aria-pressed]="!!item.privileges['reviewer']" (click)="toggleRole(item, 'reviewer')">מנהל 2</button>
+            <button type="button" class="role-toggle" [class.on]="item.privileges['writer']" [attr.aria-pressed]="!!item.privileges['writer']" (click)="toggleRole(item, 'writer')">כותב</button>
+          </div>
+        </div>
+        <div class="actions end">
+          <button nbButton outline status="danger" size="small" type="button" class="pill-btn" (click)="deleteUser(i)"
+            [disabled]="!isOwner">הסרה מהצוות</button>
+        </div>
+      </article>
+    }
+  </div>
+
+  <!-- Save bar -->
+  <footer class="save-bar">
+    <span class="save-note">{{ isOwner ? 'השינויים נשמרים לכל הצוות לאחר לחיצה על "שמירה".' : 'רק מנהל ראשי יכול לשמור שינויים.' }}</span>
+    <button nbButton status="primary" class="pill-btn" type="button" (click)="saveChanges()" [disabled]="!isOwner">שמירה</button>
+  </footer>
+</section>

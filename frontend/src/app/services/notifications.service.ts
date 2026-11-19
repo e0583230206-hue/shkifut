@@ -44,8 +44,14 @@ export class NotificationsService {
       this.initialized = true;
       this.refreshState();
 
+      // The page is open: the browser shows no notification (and no sound) for a message that arrives in an open tab,
+      // so the reader gets it here. Only readers who turned notifications on receive messages at all.
       onMessage(this.messaging, (payload) => {
-        //this.tostrService.success("", 'התראה חדשה!');
+        if (!this.enabled) return;
+        const title = payload.data?.['title'] || 'שקיפות';
+        const body = payload.data?.['body'] || '';
+        this.tostrService.info(body, title, { duration: 6000 });
+        this.playChime();
       });
       return;
     }
@@ -55,6 +61,32 @@ export class NotificationsService {
 
   // Per device: "on" is remembered in this browser only, so each reader decides for themselves.
   public enabled = false;
+  private audio?: AudioContext;
+
+  // A short two-tone chime. Browsers let a page play sound only after the reader has clicked or typed on it;
+  // before that the call is silently skipped (no error shown).
+  private playChime() {
+    try {
+      if (!this.audio) {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!Ctx) return;
+        this.audio = new Ctx();
+      }
+      const ctx = this.audio;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => { /* still blocked: no sound */ });
+      [880, 1175].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.value = 0.0001;
+        gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02 + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14 + i * 0.15);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + 0.16 + i * 0.15);
+      });
+    } catch { /* sound blocked or unsupported: the on-screen message is still shown */ }
+  }
   private readonly storageKey = 'notifications-token';
 
   private storedToken(): string {

@@ -149,8 +149,8 @@ export class AdminService {
   }
 
   // A general message to every user (the owner only).
-  sendBroadcast(title: string, text: string): Promise<ResponseResult> {
-    return firstValueFrom(this.http.post<ResponseResult>('/api/admin/broadcast', { title, text }));
+  sendBroadcast(title: string, text: string, files: string[] = []): Promise<ResponseResult> {
+    return firstValueFrom(this.http.post<ResponseResult>('/api/admin/broadcast', { title, text, files }));
   }
 
   async getScheduledMessages(reload?: boolean): Promise<ChatMessage[]> {

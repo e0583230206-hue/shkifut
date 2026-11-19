@@ -1,21 +1,78 @@
 @if(chat.enabled){
-  @if(!chat.open){<button class="chat-launch" (click)="chat.toggle()" aria-label="פתיחת צ׳אט הצוות">צ׳אט צוות @if(chat.unread){<b>{{chat.unread}}</b>}</button>}
-  @if(chat.open){
-    <aside class="staff-panel" dir="rtl" aria-label="צ׳אט הצוות">
-      <header><div><strong>צ׳אט הצוות</strong><small>החדר המשותף · לצוות בלבד</small></div><button (click)="chat.toggle()" aria-label="סגירת צ׳אט הצוות">✕</button></header>
-      <div class="history" #history (scroll)="scroll()" role="log" aria-label="הודעות הצוות">
-        @if(olderAvailable&&chat.messages.length>=50){<button (click)="older()">הודעות קודמות</button>}
-        @if(!chat.messages.length&&!chat.loading){<p class="empty">כאן מתעדכנים ומתייעצים עם כל הצוות.</p>}
-        @for(m of chat.messages;track m.id){<article [class.mine]="m.mine"><strong>{{m.name}}</strong><p>{{m.text}}</p>
-          @for(f of m.files;track f.id){<a [href]="'/api/staff/files/'+f.id" target="_blank" rel="noopener">📎 {{f.name}}</a>}
-          <time>{{m.at|date:'dd/MM HH:mm'}}</time></article>}
-      </div>
-      @if(chat.error){<p class="error" role="alert">{{chat.error}} <button (click)="chat.refresh()">ניסיון נוסף</button></p>}
-      <form (ngSubmit)="send()"><label for="staff-text">הודעה לצוות</label><textarea id="staff-text" name="text" [(ngModel)]="text" maxlength="2000" rows="3" placeholder="כתבו הודעה…"></textarea>
-        @for(f of files;track f.id){<div class="attachment">{{f.name}} <button type="button" [disabled]="busy" (click)="files.splice($index,1)" aria-label="הסרת קובץ">✕</button></div>}
-        @if(error){<p class="error" role="alert">{{error}}</p>}
-        <footer><label class="file-button">צירוף קובץ<input type="file" multiple [disabled]="busy" (change)="attach($event)"></label><small>עד 25MB לקובץ</small><button class="send" type="submit" [disabled]="busy||(!text.trim()&&!files.length)">{{busy?'ממתינים…':'שליחה'}}</button></footer>
-      </form>
-    </aside>
+  @if(!chat.open){
+    <button class="chat-launch" type="button" (click)="chat.toggle()" aria-label="פתיחת צ׳אט הצוות">
+      <span class="launch-text">צ׳אט צוות</span>
+      @if(chat.unread){<b class="launch-badge" [attr.aria-label]="chat.unread + ' הודעות חדשות'">{{chat.unread}}</b>}
+    </button>
   }
+  <aside class="staff-panel" [class.open]="chat.open" dir="rtl" aria-label="צ׳אט הצוות" [attr.aria-hidden]="!chat.open" [attr.inert]="chat.open ? null : ''">
+    <header class="panel-head">
+      <div class="panel-title">
+        <strong>צ׳אט הצוות</strong>
+        <small>החדר המשותף · לצוות בלבד</small>
+      </div>
+      <button class="icon-btn" type="button" (click)="chat.toggle()" aria-label="סגירת צ׳אט הצוות">✕</button>
+    </header>
+
+    <div class="history" #history (scroll)="scroll()" role="log" aria-label="הודעות הצוות" aria-live="polite">
+      @if(olderAvailable && chat.messages.length >= 50){
+        <button class="older" type="button" (click)="older()">הודעות קודמות</button>
+      }
+      @if(!chat.messages.length && !chat.loading){
+        <div class="empty"><span aria-hidden="true">💬</span><p>כאן מתעדכנים ומתייעצים עם כל הצוות.</p></div>
+      }
+      @for(m of chat.messages; track m.id){
+        <article class="msg" [class.mine]="m.mine">
+          <header class="msg-meta"><strong>{{m.name}}</strong><time>{{m.at | date:'dd/MM HH:mm'}}</time></header>
+          @if(m.text){<p class="msg-text">{{m.text}}</p>}
+          @for(f of m.files; track f.id){
+            @switch(kindOf(f)){
+              @case('image'){
+                <a class="media" [href]="url(f)" target="_blank" rel="noopener"><img [src]="url(f)" [alt]="'תמונה: ' + f.name" loading="lazy"></a>
+              }
+              @case('video'){
+                <video class="media" [src]="url(f)" controls preload="metadata" [attr.aria-label]="'סרטון: ' + f.name"></video>
+              }
+              @case('audio'){
+                <audio class="audio" [src]="url(f)" controls preload="metadata" [attr.aria-label]="'קובץ שמע: ' + f.name"></audio>
+              }
+              @default {
+                <a class="file" [href]="url(f)" target="_blank" rel="noopener">
+                  <span class="file-icon" aria-hidden="true">📎</span>
+                  <span class="file-name">{{f.name}}</span>
+                  <span class="file-open">פתיחה</span>
+                </a>
+              }
+            }
+          }
+        </article>
+      }
+    </div>
+
+    @if(chat.error){
+      <p class="error banner" role="alert">{{chat.error}} <button class="link-btn" type="button" (click)="chat.refresh()">ניסיון נוסף</button></p>
+    }
+
+    <form class="composer" (ngSubmit)="send()">
+      <label class="composer-label" for="staff-text">הודעה לצוות</label>
+      <textarea id="staff-text" name="text" [(ngModel)]="text" maxlength="2000" rows="2" placeholder="כתבו הודעה…"
+        (keydown.control.enter)="send()"></textarea>
+      @if(files.length){
+        <div class="chips">
+          @for(f of files; track f.id; let k = $index){
+            <span class="file-chip">{{f.name}}<button class="chip-x" type="button" [disabled]="busy" (click)="files.splice(k, 1)" [attr.aria-label]="'הסרת ' + f.name">✕</button></span>
+          }
+        </div>
+      }
+      @if(error){<p class="error" role="alert">{{error}}</p>}
+      <div class="composer-foot">
+        <label class="btn ghost file-button" [class.is-disabled]="busy">
+          צירוף קובץ
+          <input type="file" multiple hidden [disabled]="busy" (change)="attach($event)">
+        </label>
+        <small class="hint">עד 4 קבצים, 25MB לקובץ</small>
+        <button class="btn primary" type="submit" [disabled]="busy || (!text.trim() && !files.length)">{{busy ? 'ממתינים…' : 'שליחה'}}</button>
+      </div>
+    </form>
+  </aside>
 }

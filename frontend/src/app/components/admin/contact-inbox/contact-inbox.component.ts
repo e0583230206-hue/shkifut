@@ -4,13 +4,15 @@ import { NbButtonModule, NbCardModule, NbInputModule, NbToastrService } from '@n
 import { ContactMessage, ContactService } from '../../../services/contact.service';
 import { MessageTimePipe } from '../../../pipes/message-time.pipe';
 import { AdminService } from '../../../services/admin.service';
-import { ThreadMessage } from '../../../services/my-messages.service';
+import { MyMessagesService, ThreadMessage } from '../../../services/my-messages.service';
+import { PrivateFile, fileEmbed } from '../../../services/private-file';
+import { ThreadTextComponent } from '../../shared/thread-text/thread-text.component';
 
 type AdminThreadMessage = ThreadMessage & { by?: string };
 
 @Component({
   selector: 'app-contact-inbox',
-  imports: [NbCardModule, NbButtonModule, NbInputModule, MessageTimePipe, FormsModule],
+  imports: [NbCardModule, NbButtonModule, NbInputModule, MessageTimePipe, FormsModule, ThreadTextComponent],
   templateUrl: './contact-inbox.component.html',
 })
 export class ContactInboxComponent implements OnInit {
@@ -22,8 +24,37 @@ export class ContactInboxComponent implements OnInit {
   threads: Record<number, AdminThreadMessage[] | undefined> = {};
   expanded: Record<number, boolean> = {};
   drafts: Record<number, string> = {};
+  /** files attached to the reply being written, per message */
+  files: Record<number, PrivateFile[]> = {};
+  uploading = false;
+  readonly maxFiles = 4;
 
-  constructor(private contactService: ContactService, private toastrService: NbToastrService, private adminService: AdminService) { }
+  constructor(private contactService: ContactService, private toastrService: NbToastrService, private adminService: AdminService,
+    private myMessages: MyMessagesService) { }
+
+  async pickFile(m: ContactMessage, event: Event) {
+    const input = event.target as HTMLInputElement;
+    const picked = Array.from(input.files ?? []);
+    input.value = '';
+    for (const f of picked) {
+      if ((this.files[m.id] || []).length >= this.maxFiles) {
+        this.toastrService.warning('', `אפשר לצרף עד ${this.maxFiles} קבצים לתשובה`);
+        break;
+      }
+      this.uploading = true;
+      try {
+        this.files[m.id] = [...(this.files[m.id] || []), await this.myMessages.uploadPrivateFile(f)];
+      } catch {
+        this.toastrService.danger('', `הקובץ "${f.name}" לא נשלח. ייתכן שסוגו לא נתמך`);
+      } finally {
+        this.uploading = false;
+      }
+    }
+  }
+
+  removeFile(m: ContactMessage, index: number) {
+    this.files[m.id] = (this.files[m.id] || []).filter((_, i) => i !== index);
+  }
 
   ngOnInit(): void {
     this.load();
@@ -59,11 +90,12 @@ export class ContactInboxComponent implements OnInit {
 
   // the reply goes to the sender's personal area (only if he is logged in: the form requires it)
   async sendReply(m: ContactMessage) {
-    const reply = (this.drafts[m.id] || '').trim();
-    if (!reply) return;
+    const reply = [(this.drafts[m.id] || '').trim(), ...(this.files[m.id] || []).map(fileEmbed)].filter(Boolean).join('\n');
+    if (!reply || this.uploading) return;
     try {
       await this.contactService.setReply(m.id, reply);
       this.drafts[m.id] = '';
+      this.files[m.id] = [];
       this.threads[m.id] = [...(this.threads[m.id] || []), { from: 'admin', text: reply, at: new Date().toISOString() }];
       m.reply = reply;
       m.repliedAt = new Date().toISOString();

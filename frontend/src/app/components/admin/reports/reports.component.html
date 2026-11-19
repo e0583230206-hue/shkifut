@@ -13,9 +13,9 @@
           <br>
           <strong>דווח על ידי:</strong> {{report.reporterName}}
           <br>
-          <strong>דוא"ל:</strong> {{report.reportedEmail}}
+          <strong>דוא"ל המחבר של ההודעה:</strong> {{report.reportedEmail || 'לא ידוע (לא נשמרה כתובת דוא"ל להודעה)'}}
           <br>
-          <strong>סיבת דיווח:</strong><br> {{report.reason}}
+          <strong>סיבת דיווח:</strong><br> <app-thread-text [text]="report.reason"></app-thread-text>
           <br>
           @if (report.closed) {
             <strong>טופל {{report.updatedAt | messageTime}}</strong>
@@ -39,7 +39,7 @@
                   {{ t.from === 'user' ? report.reporterName : (t.by || 'צוות') }}
                   · <small class="text-muted">{{ t.at | messageTime }}</small>
                 </div>
-                <div style="white-space: pre-wrap">{{ t.text }}</div>
+                <app-thread-text [text]="t.text"></app-thread-text>
               </div>
             }
             @if (threads[report.id] && !threads[report.id]!.length) {
@@ -47,7 +47,12 @@
             }
             <textarea nbInput fullWidth rows="2" [(ngModel)]="drafts[report.id]" placeholder="כתבו תשובה למדווח (תופיע בחשבונו)"></textarea>
             <div>
-              <button nbButton size="small" status="primary" (click)="sendReply(report)">שלח תשובה</button>
+              <input #adminFile type="file" multiple hidden accept="image/*,video/*,audio/*,application/pdf" (change)="pickFile(report, $event)">
+              <button nbButton size="small" outline type="button" (click)="adminFile.click()" [disabled]="uploading || (files[report.id]?.length || 0) >= maxFiles">צירוף קובץ</button>
+              @for (f of files[report.id] || []; track f.id; let k = $index) {
+                <span class="file-chip">{{ f.name }} <button type="button" class="file-chip-x" (click)="removeFile(report, k)" [attr.aria-label]="'הסרת ' + f.name">✕</button></span>
+              }
+              <button nbButton size="small" status="primary" (click)="sendReply(report)" [disabled]="uploading">שלח תשובה</button>
             </div>
           </div>
         }
@@ -63,4 +68,6 @@
   .bubble { max-width: 85%; padding: .5rem .75rem; border-radius: 12px; background: var(--background-basic-color-2, #f4f6fa); align-self: flex-start; }
   .bubble.from-admin { align-self: flex-end; background: rgba(0, 214, 143, .12); }
   .bubble .who { font-size: .8rem; font-weight: 700; margin-bottom: .15rem; }
+  .file-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .4rem .2rem .7rem; border-radius: 999px; background: rgba(166, 38, 60, .08); font-size: .82rem; }
+  .file-chip-x { border: 0; background: none; cursor: pointer; color: inherit; padding: 0 .3rem; }
 </style>

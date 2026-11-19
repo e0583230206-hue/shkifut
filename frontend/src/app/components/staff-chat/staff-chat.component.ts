@@ -19,5 +19,19 @@ export class StaffChatComponent implements AfterViewChecked {
   scroll(){const el=this.history?.nativeElement;if(el)this.bottom=el.scrollHeight-el.scrollTop-el.clientHeight<70;}
   async older(){this.bottom=false;try{this.olderAvailable=!!(await this.chat.older());}catch{this.error='טעינת ההיסטוריה נכשלה';}}
   async attach(event:Event){const input=event.target as HTMLInputElement;const selected=Array.from(input.files||[]);input.value='';if(selected.length+this.files.length>4){this.error='אפשר לצרף עד ארבעה קבצים';return;}this.busy=true;this.error='';const identity=this.chat.identity;try{for(const f of selected){if(f.size>25*1024*1024)throw Error();const uploaded=await this.chat.upload(f);if(identity!==this.chat.identity)return;this.files.push(uploaded);}}catch{this.error='העלאת הקובץ נכשלה. הגודל המרבי הוא 25MB';}finally{this.busy=false;}}
+  /** how a staff file is shown: a picture, a player, or a file card (decided by its type, then by its name) */
+  kindOf(f:StaffFile):'image'|'video'|'audio'|'file'{
+    const mime=(f.mime||'').toLowerCase();
+    if(mime.startsWith('image/'))return 'image';
+    if(mime.startsWith('video/'))return 'video';
+    if(mime.startsWith('audio/')||mime==='application/ogg')return 'audio';
+    if(mime)return 'file';
+    const ext=(f.name.split('.').pop()||'').toLowerCase();
+    if(['jpg','jpeg','png','gif','webp'].includes(ext))return 'image';
+    if(['mp4','webm'].includes(ext))return 'video';
+    if(['mp3','ogg','wav','m4a'].includes(ext))return 'audio';
+    return 'file';
+  }
+  url(f:StaffFile){return '/api/staff/files/'+f.id;}
   async send(){if(this.busy||(!this.text.trim()&&!this.files.length))return;this.busy=true;this.error='';try{await this.chat.send(this.text,this.files);this.text='';this.files=[];this.bottom=true;}catch{this.error='ההודעה לא נשלחה. התוכן נשמר כאן לניסיון נוסף.';}finally{this.busy=false;}}
 }
