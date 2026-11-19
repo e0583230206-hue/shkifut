@@ -54,6 +54,7 @@ func manualVideoTmpRelPath(id, job string) string {
 
 type manualJob struct {
 	ID      string
+	By      string // who started it (the email): another person's save asks first while it runs
 	State   string // queued | rendering | done | failed | cancelled
 	Percent int
 	Error   string
@@ -136,6 +137,7 @@ func getManualVideo(w http.ResponseWriter, id string, meta map[string]any) {
 		out["tracks"] = manualblur.TracksFromMeta(e["tracks"])
 		out["active"] = manualValid(meta, id)
 		out["by"], out["at"] = metaString(e, "by"), metaString(e, "at")
+		out["byName"] = staffName(metaString(e, "by"))
 	}
 	if j := manualJobInfoFor(id); j != nil {
 		out["job"] = j
@@ -149,6 +151,8 @@ func getManualVideo(w http.ResponseWriter, id string, meta map[string]any) {
 func setManualVideo(w http.ResponseWriter, r *http.Request, id string) {
 	var req struct {
 		Tracks []manualblur.Track `json:"tracks"`
+		BaseAt *string            `json:"baseAt"` // the saved manual blur when the tool was opened ("" = none)
+		Force  bool               `json:"force"`  // the person saw that someone else saved meanwhile and chose to replace it
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -169,6 +173,10 @@ func setManualVideo(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
 	}
+	if by, at, conflict := manualConflict(meta, id, user, req.BaseAt, req.Force); conflict {
+		writeManualConflict(w, by, at)
+		return
+	}
 	base := manualBaseOf(meta)
 	if !base.OK {
 		http.Error(w, "manual blur is not available for this file: "+base.Reason, http.StatusConflict)
@@ -180,7 +188,7 @@ func setManualVideo(w http.ResponseWriter, r *http.Request, id string) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	job := &manualJob{ID: newJobID(), State: "queued", Started: time.Now(), cancel: cancel}
+	job := &manualJob{ID: newJobID(), By: user, State: "queued", Started: time.Now(), cancel: cancel}
 	task := &manualVideoTask{id: id, tracks: tracks, sig: manualSignature(meta, base), base: base, user: user, job: job, ctx: ctx}
 
 	manualJobsMu.Lock()

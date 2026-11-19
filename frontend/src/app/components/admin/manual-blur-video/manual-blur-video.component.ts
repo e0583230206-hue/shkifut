@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { ManualEditingService, ManualEditingSession, ManualEditor, namesText, shortTime } from '../../../services/manual-editing.service';
 import { NbButtonModule, NbCardModule, NbDialogRef, NbToastrService } from '@nebular/theme';
 import { HANDLES, Handle, Shape, ShapeType, fromDrag, hit, move, resize } from '../../../manual-blur-geometry';
 import {
@@ -10,6 +11,7 @@ import {
 
 interface ManualVideoState {
   available: boolean;
+  at?: string;   // when the saved manual blur was saved (none: no manual blur)
   reason?: string;
   base?: 'original' | 'regional';
   tracks: unknown;
@@ -89,11 +91,51 @@ export class ManualBlurVideoComponent implements OnInit, OnDestroy {
   @ViewChild('preview') preview?: ElementRef<HTMLCanvasElement>;
   @ViewChild('timeline') timeline?: ElementRef<HTMLDivElement>;
 
-  constructor(public dialogRef: NbDialogRef<ManualBlurVideoComponent>, private http: HttpClient, private toastr: NbToastrService) { }
+  constructor(public dialogRef: NbDialogRef<ManualBlurVideoComponent>, private http: HttpClient, private toastr: NbToastrService, private editing: ManualEditingService) { }
+
+  // "who else is blurring this file now" (a mark, not a lock) and the question when someone else saved meanwhile
+  private editSession?: ManualEditingSession;
+  private othersSub?: Subscription;
+  others: ManualEditor[] = [];
+  /** the saved manual blur when the tool was opened ("" = none): the server asks first if someone else saved since */
+  private baseAt = '';
+  conflict: { by: string; at: string } | null = null;
+  readonly namesText = namesText;
+  readonly shortTime = shortTime;
+
+  private startEditing() {
+    this.editSession = this.editing.open(this.fileId);
+    this.othersSub = this.editSession.others$.subscribe(o => this.others = o);
+  }
+
+  private stopEditing() {
+    this.othersSub?.unsubscribe();
+    this.editSession?.close();
+  }
+
+  /** the save stopped because someone else saved meanwhile: keep the question open instead of an error */
+  private isConflict(e: unknown): boolean {
+    const err = e as HttpErrorResponse;
+    const body = err?.error;
+    if (err?.status === 409 && body && typeof body === 'object' && body.conflict) {
+      this.conflict = { by: body.by || 'איש צוות אחר', at: body.at || '' };
+      return true;
+    }
+    return false;
+  }
+
+  /** "cancel and see theirs": close without saving; the bar under the media already shows the new version */
+  seeTheirs() {
+    this.conflict = null;
+    this.dialogRef.close(true);
+  }
+
 
   async ngOnInit() {
     try {
       const st = await this.load();
+      this.baseAt = st.at ?? '';
+      this.startEditing();
       if (st.job && (st.job.state === 'rendering' || st.job.state === 'queued')) this.startPolling();
       // the original (a moderator gets it without any ?view): the boxes are drawn on it, from scratch
       this.videoUrl = `/api/files/${this.fileId}`;
@@ -105,6 +147,7 @@ export class ManualBlurVideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.stopEditing();
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.clock);
     this.stopPolling();
@@ -606,13 +649,14 @@ export class ManualBlurVideoComponent implements OnInit, OnDestroy {
 
   cancelSave() { this.confirmSave = false; }
 
-  async save() {
+  async save(force = false) {
     this.confirmSave = false;
+    this.conflict = null;
     if (this.saving || this.rendering || !this.dirty || this.tooLong) return;
     this.saving = true;
     this.message = '';
     try {
-      const res = await firstValueFrom(this.http.post<{ state?: string }>(`/api/admin/files/${this.fileId}/manual-blur`, { tracks: toRequest(this.tracks) }, { observe: 'response' }));
+      const res = await firstValueFrom(this.http.post<{ state?: string }>(`/api/admin/files/${this.fileId}/manual-blur`, { tracks: toRequest(this.tracks), baseAt: this.baseAt, force }, { observe: 'response' }));
       if (res.status === 202) {
         this.video?.nativeElement.pause();
         this.job = { state: res.body?.state ?? 'queued', percent: 0 };
@@ -622,7 +666,7 @@ export class ManualBlurVideoComponent implements OnInit, OnDestroy {
         this.dialogRef.close(true);
       }
     } catch (e) {
-      this.message = this.errorText(e);
+      if (!this.isConflict(e)) this.message = this.errorText(e);
     } finally {
       this.saving = false;
     }

@@ -26,6 +26,7 @@ import { PinnedBarComponent } from './pinned-bar/pinned-bar.component';
 import { TopicBarComponent } from './topic-bar/topic-bar.component';
 import { WaitingBarComponent } from './waiting-bar/waiting-bar.component';
 import { WaitingService } from '../../../services/waiting.service';
+import { ManualEditingService } from '../../../services/manual-editing.service';
 import { advanceMarker, firstUnreadByTime, isAfterMarker, newestVisibleByTime, readMarker, ReadMarker, TimedItem, unreadCountByTime, writeMarker } from '../../../read-position';
 
 type LoadMsgOpt = {
@@ -109,6 +110,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     private mediaModeration: MediaModerationService,
     private adsService: AdsService,
     private waiting: WaitingService,
+    private manualEditing: ManualEditingService,
   ) {
     this._adminService.schedulingBusObservable.subscribe(() => {
       //this.scheduledMessages.length = 0;
@@ -307,6 +309,9 @@ export class ChatComponent implements OnInit, OnDestroy {
           break;
         case 'hold-waiting':
           this.waiting.changed();
+          break;
+        case 'manual-editing':
+          this.manualEditing.changed();
           break;
         case 'file-moderation':
           this.zone.run(() => this.mediaModeration.notify(message.file.id, message.file.status));

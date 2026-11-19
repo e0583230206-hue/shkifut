@@ -7,6 +7,7 @@ import { FigureReviewComponent } from '../components/admin/figure-review/figure-
 import { ManualBlurComponent } from '../components/admin/manual-blur/manual-blur.component';
 import { ManualBlurVideoComponent } from '../components/admin/manual-blur-video/manual-blur-video.component';
 import { boxRatio, dimsFromUrl } from '../media-dims';
+import { ManualEditingService, ManualEditor, namesText, shortTime } from './manual-editing.service';
 
 export type ModerationStatus = 'pending' | 'open' | 'regional' | 'blurred';
 export type ModerationChoice = 'open' | 'regional' | 'blurred';
@@ -53,6 +54,9 @@ export interface ManualBlurInfo {
   /** A manual blur was saved, but the automatic result changed since, so readers do not get it. */
   stale?: boolean;
   shapes: number;
+  /** the public name of who saved the manual blur, and when */
+  by?: string;
+  at?: string;
   /** Videos: the render that is running or has just ended (it takes seconds to minutes). */
   job?: { state: 'queued' | 'rendering' | 'done' | 'failed' | 'cancelled'; percent?: number; error?: string };
 }
@@ -114,7 +118,21 @@ export class MediaModerationService {
   private updates = new Subject<{ id: string; status: ModerationStatus }>();
   updates$ = this.updates.asObservable();
 
-  constructor(private http: HttpClient, private dialog: NbDialogService) { }
+  constructor(private http: HttpClient, private dialog: NbDialogService, private editing: ManualEditingService) {
+    // "X is blurring now": every mark in the page follows the list (no re-render of the media)
+    this.editing.map$.subscribe(map => {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.mod-editing[data-edit-file]'))) {
+        this.showEditing(el, map[el.dataset['editFile']!] ?? []);
+      }
+    });
+  }
+
+  private showEditing(el: HTMLElement, eds: ManualEditor[]) {
+    const others = eds.filter(e => !e.me);
+    el.hidden = !others.length;
+    el.textContent = others.length ? `✋ ${namesText(others)} ${others.length > 1 ? 'מטשטשים' : 'מטשטש'} עכשיו` : '';
+    el.title = others.length ? `פתח את הטשטוש הידני ${others[0].since ? 'ב-' + shortTime(others[0].since) : ''}. אפשר לפתוח גם, ותקבל הודעה לפני שמירה אם הוא שמר בינתיים.` : '';
+  }
 
   /** Called from the SSE stream ('file-moderation' events). */
   notify(id: string, status: ModerationStatus) {
@@ -258,6 +276,14 @@ export class MediaModerationService {
 
     const bar = document.createElement('div');
     bar.className = 'mod-bar';
+    // the mark of whoever has the manual blur tool of this file open (filled by the subscription in the constructor)
+    this.editing.watch();
+    const editingMark = document.createElement('span');
+    editingMark.className = 'mod-badge mod-editing';
+    editingMark.dataset['editFile'] = info.id;
+    editingMark.setAttribute('role', 'status');
+    this.showEditing(editingMark, this.editing.othersIn(info.id));
+    bar.appendChild(editingMark);
     const badge = document.createElement('span');
     badge.className = `mod-badge mod-${info.status}`;
     badge.textContent = BADGES[info.status] ?? info.status;
@@ -302,7 +328,7 @@ export class MediaModerationService {
     if (info.manualBlur?.active) {
       const manual = document.createElement('span');
       manual.className = 'mod-badge mod-approved';
-      manual.textContent = `טשטוש ידני פעיל (${info.manualBlur.shapes})`;
+      manual.textContent = `טשטוש ידני פעיל (${info.manualBlur.shapes})` + (info.manualBlur.by ? ` · ${info.manualBlur.by}${info.manualBlur.at ? ', ' + shortTime(info.manualBlur.at) : ''}` : '');
       manual.title = 'הקוראים מקבלים את המקור עם הצורות שסימנת בלבד מטושטשות (מהתחלה, בלי הטשטוש האוטומטי).';
       bar.appendChild(manual);
     } else if (info.manualBlur?.job && (info.manualBlur.job.state === 'rendering' || info.manualBlur.job.state === 'queued')) {

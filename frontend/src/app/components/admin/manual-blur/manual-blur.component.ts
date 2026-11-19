@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { ManualEditingService, ManualEditingSession, ManualEditor, namesText, shortTime } from '../../../services/manual-editing.service';
 import { NbButtonModule, NbCardModule, NbDialogRef, NbToastrService } from '@nebular/theme';
 import {
   Handle, HANDLES, History, MAX_SHAPES, MAX_BRUSH_POINTS, Shape, ShapeType, fromDrag, fromServer, hit, move, nudge, resize, sameShapes, simplifyStroke, toRequest,
@@ -8,6 +9,7 @@ import {
 
 interface ManualBlurState {
   available: boolean;
+  at?: string;   // when the saved manual blur was saved (none: no manual blur)
   reason?: string;
   base?: 'original' | 'regional';
   shapes: unknown;
@@ -72,11 +74,51 @@ export class ManualBlurComponent implements OnInit, OnDestroy {
   @ViewChild('preview') preview?: ElementRef<HTMLCanvasElement>;
   @ViewChild('layer') layer?: ElementRef<HTMLCanvasElement>;
 
-  constructor(public dialogRef: NbDialogRef<ManualBlurComponent>, private http: HttpClient, private toastr: NbToastrService) { }
+  constructor(public dialogRef: NbDialogRef<ManualBlurComponent>, private http: HttpClient, private toastr: NbToastrService, private editing: ManualEditingService) { }
+
+  // "who else is blurring this file now" (a mark, not a lock) and the question when someone else saved meanwhile
+  private editSession?: ManualEditingSession;
+  private othersSub?: Subscription;
+  others: ManualEditor[] = [];
+  /** the saved manual blur when the tool was opened ("" = none): the server asks first if someone else saved since */
+  private baseAt = '';
+  conflict: { by: string; at: string } | null = null;
+  readonly namesText = namesText;
+  readonly shortTime = shortTime;
+
+  private startEditing() {
+    this.editSession = this.editing.open(this.fileId);
+    this.othersSub = this.editSession.others$.subscribe(o => this.others = o);
+  }
+
+  private stopEditing() {
+    this.othersSub?.unsubscribe();
+    this.editSession?.close();
+  }
+
+  /** the save stopped because someone else saved meanwhile: keep the question open instead of an error */
+  private isConflict(e: unknown): boolean {
+    const err = e as HttpErrorResponse;
+    const body = err?.error;
+    if (err?.status === 409 && body && typeof body === 'object' && body.conflict) {
+      this.conflict = { by: body.by || 'איש צוות אחר', at: body.at || '' };
+      return true;
+    }
+    return false;
+  }
+
+  /** "cancel and see theirs": close without saving; the bar under the media already shows the new version */
+  seeTheirs() {
+    this.conflict = null;
+    this.dialogRef.close(true);
+  }
+
 
   async ngOnInit() {
     try {
       const st = await firstValueFrom(this.http.get<ManualBlurState>(`/api/admin/files/${this.fileId}/manual-blur`));
+      this.baseAt = st.at ?? '';
+      this.startEditing();
       this.available = !!st.available;
       this.reason = st.reason ?? '';
       this.base = st.base ?? 'original';
@@ -95,6 +137,7 @@ export class ManualBlurComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.stopEditing();
     cancelAnimationFrame(this.raf);
     this.observer?.disconnect();
   }
@@ -502,17 +545,18 @@ export class ManualBlurComponent implements OnInit, OnDestroy {
 
   cancelSave() { this.confirmSave = false; }
 
-  async save() {
+  async save(force = false) {
     this.confirmSave = false;
+    this.conflict = null;
     if (this.saving || !this.dirty) return;
     this.saving = true;
     this.message = '';
     try {
-      await firstValueFrom(this.http.post(`/api/admin/files/${this.fileId}/manual-blur`, { shapes: toRequest(this.shapes) }));
+      await firstValueFrom(this.http.post(`/api/admin/files/${this.fileId}/manual-blur`, { shapes: toRequest(this.shapes), baseAt: this.baseAt, force }));
       this.toastr.success('', this.shapes.length ? 'הטשטוש הידני נשמר והקוראים יקבלו אותו' : 'הטשטוש הידני הוסר');
       this.dialogRef.close(true);
     } catch (e) {
-      this.message = this.errorText(e);
+      if (!this.isConflict(e)) this.message = this.errorText(e);
       this.saving = false;
     }
   }

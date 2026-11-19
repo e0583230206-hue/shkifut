@@ -462,3 +462,21 @@ app-channel nb-layout .layout,app-my-messages nb-layout .layout,admin-dashboard 
 /* the channel header has its own chat button; !important because the component rule (.chat-launch with its scoped attribute) is stronger */
 body:has(app-channel) app-staff-chat .chat-launch{display:none!important}
 @media(max-width:700px){body.staff-chat-open{overflow:hidden}body.staff-chat-open .a11y-trigger{bottom:auto!important;top:100px!important;right:12px!important;width:36px!important;height:36px!important}}
+
+/* "X is blurring now" on the moderator bar (manual-editing.service.ts): gold, with a slow breathing dot; still with reduced motion */
+.mod-editing { background: #fff3cf; color: #5c4306; border: 1px solid #e0b100; font-weight: 700; }
+.mod-editing[hidden] { display: none; }
+.nb-theme-custom-dark .mod-editing { background: rgba(201, 154, 46, .2); color: #ffe2a0; border-color: rgba(232, 196, 106, .5); }
+@media (prefers-reduced-motion: no-preference) {
+    .mod-editing:not([hidden]) { animation: mod-editing-breathe 2.6s ease-in-out infinite; }
+}
+@keyframes mod-editing-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 177, 0, .35); } 50% { box-shadow: 0 0 0 4px rgba(224, 177, 0, 0); } }
+
+/* "X is blurring now" on the moderator bar (manual-editing.service.ts): gold, with a slow breathing glow; still with reduced motion */
+.mod-editing { background: #fff3cf; color: #5c4306; border: 1px solid #e0b100; font-weight: 700; }
+.mod-editing[hidden] { display: none; }
+.nb-theme-custom-dark .mod-editing { background: rgba(201, 154, 46, .2); color: #ffe2a0; border-color: rgba(232, 196, 106, .5); }
+@media (prefers-reduced-motion: no-preference) {
+    .mod-editing:not([hidden]) { animation: mod-editing-breathe 2.6s ease-in-out infinite; }
+}
+@keyframes mod-editing-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 177, 0, .35); } 50% { box-shadow: 0 0 0 4px rgba(224, 177, 0, 0); } }

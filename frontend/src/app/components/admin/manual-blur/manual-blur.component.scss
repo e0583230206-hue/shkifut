@@ -167,3 +167,7 @@
   font-size: 0.9rem;
   color: var(--tc-bad-fg, #a1271b);
 }
+
+// "someone else is blurring this file now": a calm gold note (a mark, not a stop)
+.note.editing-now { background: #fff6dc; color: #5c4306; border-color: #e6c46a; font-weight: 600; }
+:host-context(.nb-theme-custom-dark) .note.editing-now { background: rgba(201, 154, 46, .18); color: #ffe2a0; border-color: rgba(232, 196, 106, .45); }

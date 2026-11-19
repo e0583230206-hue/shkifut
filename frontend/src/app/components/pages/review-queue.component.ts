@@ -6,6 +6,7 @@ import { NbLayoutModule } from '@nebular/theme';
 import { AuthService } from '../../services/auth.service';
 import { MediaModerationService } from '../../services/media-moderation.service';
 import { WaitingItem, WaitingService } from '../../services/waiting.service';
+import { ManualEditingService, ManualEditor, namesText } from '../../services/manual-editing.service';
 
 /**
  * /review-queue: everything that waits for a decision, one file at a time (opened in a new tab from the waiting bar).
@@ -24,6 +25,9 @@ export class ReviewQueueComponent implements OnInit {
   private moderation = inject(MediaModerationService);
   private waiting = inject(WaitingService);
   private destroyRef = inject(DestroyRef);
+  private editing = inject(ManualEditingService);
+  /** who is blurring which file now (a mark, see manual-editing.service.ts) */
+  editingMap: Record<string, ManualEditor[]> = {};
 
   @ViewChild('host') host?: ElementRef<HTMLElement>;
 
@@ -52,6 +56,11 @@ export class ReviewQueueComponent implements OnInit {
       return;
     }
     this.waiting.init(user);
+    // the marks "X is blurring now": this page has no live stream, so it asks every 10 seconds
+    this.editing.watch();
+    this.editing.map$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(m => this.editingMap = m);
+    const editTimer = setInterval(() => this.editing.changed(), 10_000);
+    this.destroyRef.onDestroy(() => clearInterval(editTimer));
     this.waiting.summary$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(s => {
       if (!s) return;
       this.merge(s.items);
@@ -111,6 +120,11 @@ export class ReviewQueueComponent implements OnInit {
         this.refreshLate = setTimeout(() => this.waiting.changed(), 22000);
       }, true);
     }
+  }
+
+  /** "יצחק" when someone else is blurring this file now, otherwise empty */
+  editingBy(id: string): string {
+    return namesText((this.editingMap[id] ?? []).filter(e => !e.me));
   }
 
   kindLabel(i: WaitingItem): string { return i.kind === 'video' ? 'סרטון' : 'תמונה'; }

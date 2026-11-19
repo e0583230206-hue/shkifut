@@ -199,6 +199,8 @@ type manualInfo struct {
 	Stale     bool           `json:"stale,omitempty"` // there is a saved manual blur, made on a base that has changed since
 	Shapes    int            `json:"shapes"`          // pictures: the shapes; videos: the tracks
 	Job       *manualJobInfo `json:"job,omitempty"`   // videos: the render that is running or has just ended
+	By        string         `json:"by,omitempty"`    // the public name of who saved the manual blur
+	At        string         `json:"at,omitempty"`    // when
 }
 
 func manualInfoFor(meta map[string]any, id string) *manualInfo {
@@ -212,6 +214,7 @@ func manualInfoFor(meta map[string]any, id string) *manualInfo {
 		}
 		info.Active = manualValid(meta, id)
 		info.Stale = !info.Active
+		info.By, info.At = manualSavedBy(meta)
 	}
 	if metaString(meta, "type") == "video" {
 		info.Job = manualJobInfoFor(id)
@@ -255,6 +258,7 @@ func getManualBlur(w http.ResponseWriter, r *http.Request) {
 		out["shapes"] = manualblur.FromMeta(e["shapes"])
 		out["active"] = manualValid(meta, id)
 		out["by"], out["at"] = metaString(e, "by"), metaString(e, "at")
+		out["byName"] = staffName(metaString(e, "by"))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, out)
@@ -276,6 +280,8 @@ func setManualBlur(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Shapes []manualblur.Shape `json:"shapes"`
+		BaseAt *string            `json:"baseAt"` // the saved manual blur when the tool was opened ("" = none)
+		Force  bool               `json:"force"`  // the person saw that someone else saved meanwhile and chose to replace it
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -293,6 +299,10 @@ func setManualBlur(w http.ResponseWriter, r *http.Request) {
 	meta, err := readMetadata(id)
 	if err != nil {
 		http.Error(w, "File not found", http.StatusNotFound)
+		return
+	}
+	if by, at, conflict := manualConflict(meta, id, user, req.BaseAt, req.Force); conflict {
+		writeManualConflict(w, by, at)
 		return
 	}
 	if len(shapes) == 0 {

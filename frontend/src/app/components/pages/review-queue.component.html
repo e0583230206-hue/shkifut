@@ -22,6 +22,9 @@
           [attr.aria-current]="i === index ? 'true' : null" (click)="go(i)">
           <span class="rq-num">{{ i + 1 }}</span>
           <span>{{ kindLabel(it) }}</span>
+          @if (editingBy(it.id); as who) {
+            <span class="rq-editing" title="פתוח אצלו עכשיו בטשטוש ידני">✋ {{ who }}</span>
+          }
           @if (done.has(it.id)) {
             <span class="rq-done">נבדק</span>
           } @else if (it.uploadedAt) {

@@ -286,3 +286,7 @@
 .rec { color: #d6285a; font-weight: 700; align-self: center; }
 
 .ring { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.6); border-radius: 50%; pointer-events: none; }
+
+// "someone else is blurring this file now": a calm gold note (a mark, not a stop)
+.note.editing-now { background: #fff6dc; color: #5c4306; border-color: #e6c46a; font-weight: 600; }
+:host-context(.nb-theme-custom-dark) .note.editing-now { background: rgba(201, 154, 46, .18); color: #ffe2a0; border-color: rgba(232, 196, 106, .45); }

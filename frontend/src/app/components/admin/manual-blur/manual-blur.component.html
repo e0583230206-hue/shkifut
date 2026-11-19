@@ -31,6 +31,9 @@
     </div>
 
     <div class="note scratch" role="note">⚠ שים לב: מה שלא מסומן בצורה <strong>יוצג לקוראים</strong>, גם אם הטשטוש האוטומטי היה מטשטש אותו. סמן כל מה שצריך להיות מטושטש.</div>
+    @if (others.length) {
+    <div class="note editing-now" role="status">✋ שים לב: {{ namesText(others) }} {{ others.length > 1 ? 'עובדים' : 'עובד' }} על הקובץ הזה עכשיו (מ-{{ shortTime(others[0].since) }}). אפשר להמשיך, ולפני שמירה תקבל הודעה אם מישהו שמר בינתיים.</div>
+    }
     @if (staleNotice) {
     <div class="note" role="status">
       יש כאן טשטוש ידני שנשמר קודם, אבל הוא כבר לא בתוקף: התוצאה האוטומטית של התמונה השתנתה מאז, והקוראים מקבלים את הגרסה האוטומטית. הצורות נטענו כדי שתוכל לשמור אותן שוב.
@@ -89,6 +92,13 @@
       <strong>הקוראים יראו את התמונה המקורית, ורק {{ shapes.length }} הצורות שסימנת יטושטשו. כל השאר יוצג.</strong>
       <button nbButton size="tiny" status="success" class="confirm-yes" (click)="save()">כן, שמור</button>
       <button nbButton size="tiny" status="basic" class="confirm-no" (click)="cancelSave()">חזור לעריכה</button>
+    </span>
+    }
+    @if (conflict) {
+    <span class="confirm confirm-conflict" role="alertdialog" aria-label="מישהו אחר שמר בינתיים">
+      <strong>{{ conflict.by }} שמר טשטוש לקובץ הזה{{ conflict.at ? ' ב-' + shortTime(conflict.at) : '' }}. להחליף את שלו בשלך, או לבטל ולראות את שלו?</strong>
+      <button nbButton size="tiny" status="warning" class="conflict-replace" (click)="save(true)">להחליף בשלי</button>
+      <button nbButton size="tiny" status="basic" class="conflict-theirs" (click)="seeTheirs()">לבטל ולראות את שלו</button>
     </span>
     }
     @if (confirmClose) {
