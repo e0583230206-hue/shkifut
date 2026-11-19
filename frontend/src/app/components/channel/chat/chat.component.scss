@@ -56,5 +56,5 @@ nb-list-item:first-child {
 }
 /* "Unread" jump lands below the fixed header and the pinned bar */
 :host ::ng-deep app-message {
-  scroll-margin-top: 150px;
+  scroll-margin-top: calc(150px + var(--waiting-bar-h, 0px)); // below the header, the pinned bar and the waiting bar
 }

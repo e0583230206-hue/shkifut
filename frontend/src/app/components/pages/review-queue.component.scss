@@ -1,0 +1,186 @@
+// The review queue: a quiet page around the file, so that the picture and the decision bar are what is seen.
+$red: #c0172b;
+$ink: #1b1f2a;
+
+:host ::ng-deep .rq-column { padding: 0 !important; }
+
+.rq-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 16px 48px;
+  color: var(--tc-text, $ink);
+}
+
+.rq-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  background: var(--tc-page, #eef0f4);
+
+  h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 800;
+  }
+}
+
+.rq-back {
+  padding: 6px 14px;
+  border: 1px solid var(--tc-border, #cfd4de);
+  border-radius: 999px;
+  background: var(--tc-surface, #fff);
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+
+  &::before { content: '→ '; }
+  &:hover { border-color: $red; color: $red; }
+}
+
+.rq-count {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #fff4cc;
+  color: #6b4e00;
+  font-weight: 700;
+  font-size: .9rem;
+  white-space: nowrap;
+}
+
+.rq-state {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--tc-muted, #5d636e);
+}
+
+// the list moves sideways (a finger or the wheel), the chosen one is marked
+.rq-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 2px 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.rq-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--tc-border, #cfd4de);
+  border-radius: 999px;
+  background: var(--tc-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+  scroll-snap-align: center;
+
+  &.on {
+    border-color: $red;
+    box-shadow: 0 0 0 2px rgba(192, 23, 43, .25);
+    font-weight: 700;
+  }
+
+  &.done { opacity: .6; }
+  &:focus-visible { outline: 2px solid $red; outline-offset: 2px; }
+}
+
+.rq-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: $ink;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.rq-chip.on .rq-num { background: $red; }
+.rq-time { color: var(--tc-muted, #5d636e); }
+.rq-done { color: #1f6b33; font-weight: 700; }
+
+.rq-stage {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--tc-surface, #fff);
+  box-shadow: 0 1px 0 var(--tc-border, #dadde2);
+}
+
+.rq-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rq-pos { font-weight: 700; }
+
+.rq-arrow {
+  min-width: 84px;
+  padding: 8px 14px;
+  border: 1px solid var(--tc-border, #cfd4de);
+  border-radius: 999px;
+  background: var(--tc-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled { opacity: .4; cursor: default; }
+  &:not(:disabled):hover { border-color: $red; color: $red; }
+}
+
+.rq-note {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #e7f4ea;
+  color: #1f4d2b;
+  font-size: .9rem;
+}
+
+.rq-host {
+  min-height: 200px;
+
+  ::ng-deep img,
+  ::ng-deep video {
+    display: block;
+    width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+    border-radius: 10px;
+    background: #000;
+  }
+}
+
+.rq-next {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px;
+  border: 0;
+  border-radius: 12px;
+  background: $red;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 576px) {
+  .rq-page { padding: 8px 10px 40px; }
+  .rq-head h1 { font-size: 1.1rem; }
+  .rq-stage { padding: 10px; }
+  .rq-arrow { min-width: 70px; padding: 8px 10px; }
+}

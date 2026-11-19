@@ -225,7 +225,9 @@ export class ChatComponent implements OnInit, OnDestroy {
 
   /** A message counts as read once it has been on screen. */
   markVisibleAsRead() {
-    const headerBottom = document.querySelector('nb-layout-header')?.getBoundingClientRect().bottom ?? 0;
+    // what is under the header or under the waiting bar (it sticks below the header) is not seen yet
+    const bar = document.querySelector('app-waiting-bar')?.getBoundingClientRect();
+    const headerBottom = Math.max(document.querySelector('nb-layout-header')?.getBoundingClientRect().bottom ?? 0, bar && bar.height > 8 ? bar.bottom : 0);
     const items = this.messages.map(m => {
       const r = document.getElementById(String(m.id))?.getBoundingClientRect();
       return { ...(this.timed(m) ?? { id: m.id!, at: undefined }), top: r?.top ?? -1, bottom: r?.bottom ?? -1 };

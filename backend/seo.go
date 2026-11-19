@@ -62,7 +62,7 @@ func newsArticleJSON(headline, description, canonical, siteName string, publishe
 }
 
 // SPA routes that exist; anything else gets the app with a real 404 status.
-var spaRoutes = map[string]bool{"/": true, "/login": true, "/my-messages": true, "/admin": true, "/privacy": true, "/terms": true, "/accessibility": true, "/index.html": true}
+var spaRoutes = map[string]bool{"/": true, "/login": true, "/my-messages": true, "/admin": true, "/review-queue": true, "/privacy": true, "/terms": true, "/accessibility": true, "/index.html": true}
 
 var (
 	embedRe     = regexp.MustCompile(`\[(?:image|video|audio|quote|gallery)-embedded#\]\(([^)]*)\)`)
@@ -208,7 +208,7 @@ func serveSpaFile(w http.ResponseWriter, r *http.Request) {
 		m.Title, m.Description = "תנאי שימוש | "+name, "תנאי השימוש באתר "+name
 	case "/accessibility":
 		m.Title, m.Description = "הצהרת נגישות | "+name, "הצהרת הנגישות של האתר "+name
-	case "/login", "/my-messages", "/admin":
+	case "/login", "/my-messages", "/admin", "/review-queue":
 		m.NoIndex = true
 	}
 	isReviewLink := strings.HasPrefix(r.URL.Path, "/review/") && validFileId(strings.TrimPrefix(r.URL.Path, "/review/"))
@@ -303,7 +303,7 @@ func serveRobots(w http.ResponseWriter, r *http.Request) {
 	if !settingConfig.RequireAuthForViewFiles {
 		files = "Allow: /api/files/\n" // files are public: crawlers may see them (as before)
 	}
-	fmt.Fprintf(w, "User-agent: *\n%sDisallow: /api/admin/\nDisallow: /api/events\nDisallow: /api/user-info\nDisallow: /api/contact\nDisallow: /api/reactions/\nDisallow: /auth/\nDisallow: /login\nDisallow: /review/\n\nSitemap: %s/sitemap.xml\n", files, baseURL(r))
+	fmt.Fprintf(w, "User-agent: *\n%sDisallow: /api/admin/\nDisallow: /api/events\nDisallow: /api/user-info\nDisallow: /api/contact\nDisallow: /api/reactions/\nDisallow: /auth/\nDisallow: /login\nDisallow: /review/\nDisallow: /review-queue\n\nSitemap: %s/sitemap.xml\n", files, baseURL(r))
 }
 
 // serveSitemap lists the home page, static pages and the latest 5000 published messages.

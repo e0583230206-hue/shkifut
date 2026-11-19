@@ -1,8 +1,19 @@
 @if (waiting.summary$ | async; as w) {
 @if (w.items.length) {
 <div class="waiting-bar" role="status">
-  <span class="waiting-text"><strong>ממתינים לאישור:</strong> {{ label(w.videos, w.images) }}</span>
-  <a class="waiting-open" target="_blank" rel="noopener" [routerLink]="['/review', w.items[0].id]" [queryParams]="{ kind: w.items[0].kind }">לבדיקה</a>
+  <!-- a soft breathing light: it asks for attention without flashing -->
+  <span class="pulse" aria-hidden="true"><span class="core"></span></span>
+  <div class="waiting-text">
+    <strong>ממתינים לאישור</strong>
+    <span class="counts">
+      @if (w.videos) { <span class="count">{{ w.videos === 1 ? 'סרטון אחד לא פורסם' : w.videos + ' סרטונים לא פורסמו' }}</span> }
+      @if (w.images) { <span class="count">{{ w.images === 1 ? 'תמונה אחת מוצגת מטושטשת' : w.images + ' תמונות מוצגות מטושטשות' }}</span> }
+    </span>
+  </div>
+  <a class="waiting-open" target="_blank" rel="noopener" routerLink="/review-queue" title="נפתח בכרטיסייה חדשה">
+    לבדיקה
+    <span class="total" aria-label="{{ w.items.length }} ממתינים">{{ w.items.length }}</span>
+  </a>
 </div>
 }
 }

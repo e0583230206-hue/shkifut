@@ -1,0 +1,52 @@
+<nb-layout><nb-layout-column class="rq-column">
+<div class="rq-page" dir="rtl">
+  <header class="rq-head">
+    <a class="rq-back" routerLink="/">חזרה לערוץ</a>
+    <h1>ממתינים לבדיקה</h1>
+    @if (!loading && allowed) {
+      <span class="rq-count" aria-live="polite">{{ left ? 'נשארו ' + left : 'הכל נבדק' }}</span>
+    }
+  </header>
+
+  @if (!allowed) {
+    <p class="rq-state">הדף הזה למנחים ולמאשרים בלבד.</p>
+  } @else if (loading) {
+    <p class="rq-state">טוען את הרשימה...</p>
+  } @else if (!items.length) {
+    <p class="rq-state">אין כרגע תמונות או סרטונים שממתינים לבדיקה.</p>
+  } @else {
+    <!-- the list: number, kind and time only (no pictures before one is chosen) -->
+    <nav class="rq-strip" aria-label="רשימת הממתינים">
+      @for (it of items; track it.id; let i = $index) {
+        <button type="button" class="rq-chip" [id]="'rq-item-' + i" [class.on]="i === index" [class.done]="done.has(it.id)"
+          [attr.aria-current]="i === index ? 'true' : null" (click)="go(i)">
+          <span class="rq-num">{{ i + 1 }}</span>
+          <span>{{ kindLabel(it) }}</span>
+          @if (done.has(it.id)) {
+            <span class="rq-done">נבדק</span>
+          } @else if (it.uploadedAt) {
+            <span class="rq-time">{{ it.uploadedAt | date:'d.M HH:mm' }}</span>
+          }
+        </button>
+      }
+    </nav>
+
+    <section class="rq-stage" (touchstart)="touchStart($event)" (touchend)="touchEnd($event)">
+      <div class="rq-nav">
+        <button type="button" class="rq-arrow" (click)="go(index - 1)" [disabled]="index === 0">הקודם</button>
+        <span class="rq-pos">{{ current ? kindLabel(current) : '' }} {{ index + 1 }} מתוך {{ items.length }}</span>
+        <button type="button" class="rq-arrow" (click)="go(index + 1)" [disabled]="index >= items.length - 1">הבא</button>
+      </div>
+
+      @if (current && done.has(current.id)) {
+        <p class="rq-note">הקובץ הזה כבר נבדק. אפשר לשנות את ההחלטה בסרגל שמתחת, או לעבור לקובץ הבא שממתין.</p>
+      }
+      <div #host class="rq-host"></div>
+
+      @if (left) {
+        <button type="button" class="rq-next" (click)="nextWaiting()">לקובץ הבא שממתין</button>
+      }
+    </section>
+  }
+</div>
+</nb-layout-column></nb-layout>
