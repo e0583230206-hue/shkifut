@@ -30,7 +30,7 @@
 2. **סנכרון הודעות שנמחקו:** רץ במצב `dry` מ-5.11. צריך לדווח מה נרשם בלוג, ורק אז לשאול על `on`. 7 כפילויות ישנות ממתינות להחלטת הבעלים (`bridge-sync-deleted-dry-run`).
 3. **זיהוי נשים עם AI חיצוני:** אושר ב-15.11. קודם מבחן על נתונים מתויגים ומדידת דליפות. שחרור אוטומטי רק באישור נפרד. במחשב עדיין אין SDK ומפתח (`ai-vision-moderation`).
 4. **גיבוי מדיה למחשב:** ממתין לקובץ `D:\shkifut-private\.media-protection-confirmed`, שהבעלים ייצור בעצמו אחרי שיבדוק הצפנה של כונן D. אסור ליצור אותו במקומו. אחר כך: העתקה מלאה ותוכנית הרשאות ל-sessions ולמדיה (`live-server-backups`).
-5. **הענף `codex/hold-new-video-messages` לא מוזג ל-`main`:** הוא כולו פרוס באתר החי (עד `9783429`, 2.12.2026: דף הבדיקה מציג את כל ההודעה ויש בו מחיקה), ונדחף ל-GitHub ולגיבוי המקומי (2.12, עד `0ede5c1`). שאלה פתוחה לבעלים: למזג ל-`main` (`new-server-hashkifut`, `PROGRESS.md`).
+5. ~~מיזוג הענף `codex/hold-new-video-messages` ל-`main`~~ **נסגר 2.12.2026:** מוזג (fast-forward, `main` = `5c02520` = האתר החי). לא נדחף עדיין ל-`main` ב-GitHub ובגיבוי.
 6. **ניקוי** (ענפים, תמונות docker, קבצים ישנים) עם רשימה לאישור, ו**הצעה ללקוח** (`owner-decisions-2026-10-27`).
 
 ## שמירת זיכרון בין שיחות
@@ -56,7 +56,7 @@
 
 ## ענפים
 - `main` כולל הכל עד כאן (אין remote). ענפי עבודה קודמים: `moderation-vote-fix`, `hold-videos-until-approved` (מוזגו). `presence-online` ו-`theme-switcher` מוזגו ל-`main` ונפרסו ב-22.10.
-- **עדכון 17.11.2026:** יש remote בשם `backup` (`D:\shkifut-private\backup\TheChannel.git`) וגם repo פרטי ב-GitHub (`shkifut`). את `git push` מריצים מחלון PowerShell חיצוני, כי מהטרמינל של VS Code זה נכשל. נכון ל-2.12 ה-`main` בקומיט `4d4ef8c`, והעבודה על הענף `codex/hold-new-video-messages` (קומיט `9783429`, זהה לאתר החי).
+- **עדכון 17.11.2026:** יש remote בשם `backup` (`D:\shkifut-private\backup\TheChannel.git`) וגם repo פרטי ב-GitHub (`shkifut`). את `git push` מריצים מחלון PowerShell חיצוני, כי מהטרמינל של VS Code זה נכשל. נכון ל-2.12 הענף `codex/hold-new-video-messages` מוזג ל-`main` (fast-forward, `5c02520`). הקוד באתר החי הוא `9783429`; מה שאחריו הוא הערות בלבד.
 
 ## העדפות שלי (איך לעבוד איתי)
 - **עברית.**
