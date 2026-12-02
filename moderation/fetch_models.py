@@ -1,7 +1,7 @@
 """Install the commercial-friendly moderation models into moderation_models/, verifying every checksum.
 
   python moderation/fetch_models.py                 # download all from the official sources
-  python moderation/fetch_models.py --only par      # one model (person | face | gender | par)
+  python moderation/fetch_models.py --only par      # one model (person | face | gender | par | identity)
   python moderation/fetch_models.py --local par model.xml model.bin   # files you downloaded yourself
 
 Models (all allow commercial use):
@@ -9,8 +9,9 @@ Models (all allow commercial use):
   face_yunet.onnx        YuNet 2023mar, OpenCV Zoo             MIT         face detection
   gender_omz.xml/.bin    OMZ age-gender-recognition-retail-0013 Apache-2.0 gender from the face (faces >= 62px)
   par.xml/.bin           OMZ person-attributes-recognition-crossroad-0230 Apache-2.0 gender from the body
+  face_sface.onnx        SFace 2021dec, OpenCV Zoo             Apache-2.0  face identity (KNOWN_PEOPLE only; says nothing about gender)
 The moderation service uses each one as soon as it is present (restart: docker compose restart moderation).
-Checksums: YuNet from its Git LFS object id, OMZ from model.yml in open_model_zoo, YOLOX pinned on first download
+Checksums: YuNet and SFace from their Git LFS object ids, OMZ from model.yml in open_model_zoo, YOLOX pinned on first download
 of the official 0.1.1rc0 release asset.
 """
 import hashlib
@@ -35,6 +36,8 @@ MODELS = {
          "d16a415f184cdf11e8f78dfc964e337464aba5df325bf378c49d28b4d26d1eff42919963c6a279794ee6e803a78d6fd0"),
         ("par.bin", f"{OMZ}/person-attributes-recognition-crossroad-0230/FP32/person-attributes-recognition-crossroad-0230.bin", 2939232, "sha384",
          "a78e7374128c8f6d7b1ff1b73859d418fae01a4c23284c60acf86d99750a1706985d2e7124a6e2f93e8e0d650f1b9ceb")],
+    "identity": [("face_sface.onnx", "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+                  38696353, "sha256", "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79")],
 }
 DEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "moderation_models")
 

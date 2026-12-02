@@ -132,6 +132,41 @@ of which at least `CROWD_NOFACE_SHARE`=50% have no usable face (faces under `MIN
 The review grid has "approve all men in the file" (every blurred figure in the grid) and "approve all likely men";
 both only fill the pending choices, saving is a separate click. Unit tests: `moderation/tests/test_decision_v2.py`.
 
+## KNOWN_PEOPLE (off by default): a list of known people, recognised by identity
+
+The owner's decision of 2.12.2026, to need far fewer manual reviews without an external AI. A moderator puts a recurring person
+(a journalist, a rabbi, a public figure) on a list once, as a **man** (shown) or a **woman** (always blurred). Each check then
+recognises figures by their **identity**: an SFace print (128 numbers, `face_sface.onnx`, OpenCV Zoo, Apache-2.0) of each clear
+face, compared with the prints on the list. It never guesses gender.
+
+- **With the flag on, only a named man is shown** (or a figure a moderator marked "man"). A man by the gender models alone stays
+  blurred (`likely_man`, first in the review grid); so does a face without a body, a small distant figure (lenient level) and an
+  animation with "only men" (`men_only_unnamed`). A file therefore never shows anyone a moderator has not named.
+- **A woman on the list:** any print at `KNOWN_WOMAN_MIN`=0.363 or more -> `known_woman`, always blurred, even if it also fits a man.
+- **A man on the list**, only when all hold: no print near a woman on the list; at least `KNOWN_AGREE`=67% of the figure's prints,
+  and at least 1 (still) or `KNOWN_MIN_SIGHTINGS_VIDEO`=2 (video), are at `KNOWN_MAN_MIN`=0.55 or more to the SAME man; no other
+  man on the list fits any of those prints better; the body model does not call the figure a woman. Anything else stays blurred.
+- **Prints** come only from faces of `KNOWN_MIN_FACE_PX`=60 px or more that are the only face in their person box (a second face
+  could be the woman standing next to him), found again on a full-resolution crop (the 640 px canvas landmarks are too rough).
+- **Order:** a moderator's correction (man / blur) wins over the list; the list wins over the gender models.
+- **Request:** the backend sends `"known": [{"id", "name", "label": "man"|"woman", "emb": [[128 numbers], ...]}]`. The review
+  file (`figures.json`, moderators only) gets `known` and `emb` (up to 5 prints) per figure, so a figure can be added to the list.
+  Result fields: `known_only: true`, `known_men`, `known_women`. `/health` shows `"identity": "SFace (Apache-2.0)"` or `"off"`.
+- **Measured 2.12.2026** on the owner's labels (26 women, 89 men, old demo files): at SFace's usual 0.363, 3 women fitted a man
+  (the worst a 33 px face in the same file as him); with faces of 60 px or more, the closest woman-man pair was 0.369 (only 10
+  women: too few to promise zero). The print moves with small processing changes (crop margin, upscaling), so how often a known man
+  is recognised in a new video is still to be measured on live data; a man not recognised just stays blurred.
+
+- **Backend (`backend/known_people.go`, `KNOWN_PEOPLE=1` there too):** the list is kept in the store (`known_people`), managed by
+  approvers in the figure review ("+ הוסף לרשימה") and on `/known-people`. A `known_only` result is not "unreviewed" (no full blur, a crowd
+  video is not hidden) and a video does not wait for approval (its held message is released). Removing a man, relabelling him as a
+  woman, or adding a woman who looks like a man on the list blurs at once and re-checks every file where he was shown.
+- **"Not on the list yet":** files that need no decision but have figures with a clear face not on the list (`unnamed` in the result)
+  are listed in a separate tab of the review page, NOT counted in the waiting bar; "אין כאן מי להוסיף לרשימה" removes a file from it.
+
+Install: `python moderation/fetch_models.py --only identity`. Tests: `moderation/tests/test_known_people.py`, `backend/known_people_test.go`;
+end to end: `tests/docker-compose.known-people.yml`.
+
 ## STRICT_UNTIL_REVIEWED (backend, off by default)
 
 `STRICT_UNTIL_REVIEWED=1` in the backend's `.env` is a temporary strict mode. Until a moderator has opened the review grid and saved

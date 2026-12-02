@@ -158,13 +158,13 @@ def process(body, analyze=True):
         if kind == "video":
             if not regional_out:
                 raise ValueError("regional_out required for video")
-            return regional.regional_video(analyzer, src, regional_out, body.get("level"), overrides, review_dir)
+            return regional.regional_video(analyzer, src, regional_out, body.get("level"), overrides, review_dir, body.get("known"))
 
         frames = list(image_frames(src))
         if len(frames) == 1 and regional_out:
             img = frames[0].convert("RGB")
             img.thumbnail((REGIONAL_IMAGE_MAX_SIDE, REGIONAL_IMAGE_MAX_SIDE))
-            return regional.regional_still(analyzer, img, regional_out, save_jpeg, body.get("level"), overrides, review_dir)
+            return regional.regional_still(analyzer, img, regional_out, save_jpeg, body.get("level"), overrides, review_dir, body.get("known"))
 
         # Animated images: no regional version - open only if every sampled frame is clean.
         results = []
@@ -175,6 +175,9 @@ def process(body, analyze=True):
                 break
         summary = analyzer.summarize(results)
         summary["frames"] = len(results)
+        if regional.KNOWN_PEOPLE and summary.get("decision") == "open" and "men_only" in summary.get("reasons", []):
+            # KNOWN_PEOPLE: only a named man may be shown, and an animation has no per-figure check -> blurred until a moderator opens it
+            summary.update(decision="blurred", reasons=["men_only_unnamed"], known_only=True)
         return summary
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)

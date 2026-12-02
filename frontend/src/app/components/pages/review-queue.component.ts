@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, HostListener, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, OnInit, ViewChild, afterNextRender, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -31,6 +31,7 @@ export class ReviewQueueComponent implements OnInit {
   private moderation = inject(MediaModerationService);
   private waiting = inject(WaitingService);
   private destroyRef = inject(DestroyRef);
+  private injector = inject(Injector);
   /** ?id=<file>: open the page on that file (the links in the admin overview) */
   private startId = inject(ActivatedRoute).snapshot.queryParamMap.get('id') ?? '';
   private editing = inject(ManualEditingService);
@@ -50,10 +51,24 @@ export class ReviewQueueComponent implements OnInit {
 
   allowed = true;
   loading = true;
-  /** the files in the order they came (the oldest first); a file that was decided stays in the list, marked, until the page is left */
-  items: WaitingItem[] = [];
-  done = new Set<string>();
-  index = 0;
+  /**
+   * Two lists: "waiting" (needs a decision; the oldest first) and, with KNOWN_PEOPLE, "unnamed" (needs nothing, but shows people who are
+   * not on the list of known people yet; the newest first; optional). Each keeps its own place. A file that left the server's list stays,
+   * marked, until the page is left.
+   */
+  mode: 'waiting' | 'unnamed' = 'waiting';
+  readonly lists = {
+    waiting: { items: [] as WaitingItem[], done: new Set<string>(), index: 0 },
+    unnamed: { items: [] as WaitingItem[], done: new Set<string>(), index: 0 },
+  };
+  get items() { return this.lists[this.mode].items; }
+  get done() { return this.lists[this.mode].done; }
+  get index() { return this.lists[this.mode].index; }
+  set index(v: number) { this.lists[this.mode].index = v; }
+  /** files with people not on the list (not yet looked at here) */
+  get unnamedLeft() { return this.lists.unnamed.items.filter(i => !this.lists.unnamed.done.has(i.id)).length; }
+  get waitingLeft() { return this.lists.waiting.items.filter(i => !this.lists.waiting.done.has(i.id)).length; }
+  dismissing = false;
   private touchX = 0;
   private refreshSoon?: ReturnType<typeof setTimeout>;
   private refreshLate?: ReturnType<typeof setTimeout>;
@@ -80,7 +95,8 @@ export class ReviewQueueComponent implements OnInit {
     this.destroyRef.onDestroy(() => clearInterval(editTimer));
     this.waiting.summary$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(s => {
       if (!s) return;
-      this.merge(s.items);
+      this.merge(s.items, 'waiting');
+      this.merge(s.unnamed ?? [], 'unnamed');
       if (this.loading) {
         this.loading = false;
         const at = this.items.findIndex(i => i.id === this.startId);
@@ -91,12 +107,38 @@ export class ReviewQueueComponent implements OnInit {
   }
 
   /** New files join at the end; files that left the server's list were decided (here or by someone else). */
-  private merge(fresh: WaitingItem[]) {
+  private merge(fresh: WaitingItem[], which: 'waiting' | 'unnamed') {
+    const list = this.lists[which];
     const ids = new Set(fresh.map(i => i.id));
-    for (const i of this.items) if (!ids.has(i.id)) this.done.add(i.id);
+    for (const i of list.items) if (!ids.has(i.id)) list.done.add(i.id);
     for (const i of fresh) {
-      if (!this.items.some(x => x.id === i.id)) this.items.push(i);
-      this.done.delete(i.id);
+      if (!list.items.some(x => x.id === i.id)) list.items.push(i);
+      list.done.delete(i.id);
+    }
+  }
+
+  /** Switch between the waiting files and the files with people not on the list. */
+  setMode(m: 'waiting' | 'unnamed') {
+    if (m === this.mode) return;
+    this.mode = m;
+    // the stage may only appear now (the other list was empty): load the file once the page has drawn it
+    afterNextRender(() => this.show(), { injector: this.injector });
+  }
+
+  /** "Nobody here needs a name": the file leaves the "not on the list" section (for everyone). */
+  async dismissUnnamed() {
+    const item = this.current;
+    if (!item || this.mode !== 'unnamed' || this.dismissing) return;
+    this.dismissing = true;
+    try {
+      await firstValueFrom(this.http.post(`/api/admin/files/${item.id}/unnamed-dismiss`, {}));
+      this.done.add(item.id);
+      this.waiting.changed();
+      this.nextWaiting();
+    } catch {
+      window.alert('הפעולה נכשלה. נסו שוב בעוד רגע.');
+    } finally {
+      this.dismissing = false;
     }
   }
 

@@ -74,12 +74,18 @@ func getFigures(w http.ResponseWriter, r *http.Request) {
 		if name, ok := f["crop"].(string); ok {
 			f["cropUrl"] = "/api/admin/files/" + id + "/figures/" + name
 		}
+		// KNOWN_PEOPLE: the face prints stay on the server; the page only needs to know whether this figure can go on the list
+		if emb, ok := f["emb"].([]any); ok {
+			f["canAddKnown"] = knownPeopleOn && len(emb) > 0
+			delete(f, "emb")
+		}
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, map[string]any{
 		"id": id, "status": metaString(meta, "moderation"), "level": m.Level, "total": m.Total,
 		"figures": m.Figures, "overrides": metaOverrides(meta),
 		"reviewed": figuresReviewed(meta), "strictMode": strictUntilReviewed, "hold": holdInfoFor(r, meta),
+		"knownPeople": knownPeopleOn, "knownOnly": knownOnlyResult(meta),
 	})
 }
 

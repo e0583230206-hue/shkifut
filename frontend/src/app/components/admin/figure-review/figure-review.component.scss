@@ -67,3 +67,15 @@
   &.held { border-color: #e0b100; background: var(--tc-warn-bg, #fff7d6); }
   .hold-hint { color: var(--tc-warn-fg, #5c4a00); }
 }
+
+.known-intro { margin-top: 4px; a { text-decoration: underline; } }
+.known { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.known-tag {
+  display: inline-block; padding: 1px 6px; border-radius: 6px; background: #e6f4ea; color: #1e5631; font-weight: 600;
+  &.woman { background: #fde8e8; color: #8a1c1c; }
+  &.added { background: #e8f0fe; color: #1a3d8f; }
+}
+.add-form { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid #d0d7e2; border-radius: 8px; }
+.name-input { width: 100%; padding: 3px 6px; border: 1px solid #c3cad6; border-radius: 6px; font: inherit; }
+.add-hint { color: #555; }
+.add-error { color: #b42318; }

@@ -85,6 +85,9 @@ type waitingSummary struct {
 	Videos int           `json:"videos"`
 	Images int           `json:"images"`
 	Items  []waitingItem `json:"items"` // the oldest first
+	// KNOWN_PEOPLE: files that need no decision but show people not on the list yet (someone could be named there). Not counted in
+	// Videos / Images (the bar): looking at them is optional. The newest first.
+	Unnamed []waitingItem `json:"unnamed"`
 }
 
 const waitingCacheTTL = 20 * time.Second
@@ -175,7 +178,8 @@ type waitingFileEval struct {
 	size    int64
 	readAt  time.Time
 	kind    string         // "" = this file does not wait for a decision at all
-	meta    map[string]any // kept only for the few files that wait
+	unnamed bool           // KNOWN_PEOPLE: does not wait, but shows people that could be put on the list
+	meta    map[string]any // kept only for the few files that wait (or that have unnamed people)
 }
 
 var (
@@ -247,7 +251,7 @@ func deletedOnlyAmongScan(ids map[string]bool) map[string]bool {
 func computeWaiting() *waitingSummary {
 	waitingComputeMu.Lock()
 	defer waitingComputeMu.Unlock()
-	key := fmt.Sprintf("%s|%t|%t", rootUploadPath, holdVideos, strictUntilReviewed) // what decides "kind" besides the file itself
+	key := fmt.Sprintf("%s|%t|%t|%t", rootUploadPath, holdVideos, strictUntilReviewed, knownPeopleOn) // what decides "kind" besides the file itself
 	if key != waitingCacheKey {
 		waitingFileCache, waitingCacheKey = map[string]*waitingFileEval{}, key
 	}
@@ -281,10 +285,12 @@ func computeWaiting() *waitingSummary {
 			ev = &waitingFileEval{modTime: info.ModTime(), size: info.Size(), readAt: time.Now()}
 			if k := waitingKind(meta); k != "" {
 				ev.kind, ev.meta = k, meta
+			} else if hasUnnamed(meta) {
+				ev.unnamed, ev.meta = true, meta
 			}
 			waitingFileCache[id] = ev
 		}
-		if ev.kind != "" {
+		if ev.kind != "" || ev.unnamed {
 			cands = append(cands, candidate{id: id, ev: ev})
 		}
 		return nil
@@ -295,7 +301,7 @@ func computeWaiting() *waitingSummary {
 		}
 	}
 
-	sum := &waitingSummary{Items: []waitingItem{}}
+	sum := &waitingSummary{Items: []waitingItem{}, Unnamed: []waitingItem{}}
 	if len(cands) == 0 {
 		return sum
 	}
@@ -307,6 +313,10 @@ func computeWaiting() *waitingSummary {
 	for _, c := range cands {
 		meta := c.ev.meta
 		if deleted[c.id] || !uploadedSince(meta, waitingSince) {
+			continue
+		}
+		if c.ev.kind == "" { // KNOWN_PEOPLE: people not on the list; optional, so it is only listed
+			sum.Unnamed = append(sum.Unnamed, waitingItem{ID: c.id, Kind: metaString(meta, "type"), Filename: metaString(meta, "filename"), UploadedAt: metaString(meta, "uploadedAt")})
 			continue
 		}
 		// A moderator drew a manual blur and readers get that version (it replaces the "needs review" hiding and the full blur).
@@ -322,6 +332,10 @@ func computeWaiting() *waitingSummary {
 		sum.Items = append(sum.Items, waitingItem{ID: c.id, Kind: c.ev.kind, Filename: metaString(meta, "filename"), UploadedAt: metaString(meta, "uploadedAt")})
 	}
 	sort.SliceStable(sum.Items, func(i, j int) bool { return sum.Items[i].UploadedAt < sum.Items[j].UploadedAt })
+	sort.SliceStable(sum.Unnamed, func(i, j int) bool { return sum.Unnamed[i].UploadedAt > sum.Unnamed[j].UploadedAt })
+	if len(sum.Unnamed) > knownUnnamedMax {
+		sum.Unnamed = sum.Unnamed[:knownUnnamedMax]
+	}
 	return sum
 }
 

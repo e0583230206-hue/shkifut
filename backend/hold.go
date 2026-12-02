@@ -74,7 +74,8 @@ func holdActive(meta map[string]any) bool {
 		return false
 	}
 	required, _ := meta["holdRequired"].(bool)
-	return required && metaString(meta, "approvedAt") == ""
+	// KNOWN_PEOPLE: a video whose check shows only named men does not wait for approval (known_people.go)
+	return required && metaString(meta, "approvedAt") == "" && !knownOnlyResult(meta)
 }
 
 // holdToken identifies what readers would get right now (variant, file revision, check generation). It changes whenever the

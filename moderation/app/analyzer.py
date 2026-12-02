@@ -23,6 +23,8 @@ def _env_float(name, default):
 BODY_MODEL = os.environ.get("BODY_MODEL", "1") == "1"
 MODEL_PROFILE = os.environ.get("MODEL_PROFILE", "auto")  # auto: commercial models when installed; research: originals
 FACE_TILING = os.environ.get("FACE_TILING", "0") == "1"  # +~125% analysis time; helps only high-res video
+KNOWN_PEOPLE = os.environ.get("KNOWN_PEOPLE", "0") == "1"  # face prints for the list of known people (off by default)
+KNOWN_MIN_FACE_PX = _env_float("KNOWN_MIN_FACE_PX", 60)  # smaller faces get no print: never matched, they stay as before
 PERSON_BACKEND = os.environ.get("PERSON_BACKEND", "ort")  # "ov": the same YOLOX weights through OpenVINO, input shaped like the video
 
 
@@ -352,6 +354,56 @@ class YuNetFaceDetector:
         return out
 
 
+class FaceIdentity:
+    """SFace (OpenCV Zoo, Apache-2.0): a 128-number "print" of a face, to recognise the SAME person again (KNOWN_PEOPLE).
+    It says nothing about gender. Prints are L2-normalised, so the cosine similarity is a plain dot product.
+    FaceRecognizerSF is not documented as thread-safe, so each thread gets its own instance."""
+
+    def __init__(self, path):
+        self.path = path
+        self.local = threading.local()
+
+    def _rec(self):
+        r = getattr(self.local, "rec", None)
+        if r is None:
+            r = cv2.FaceRecognizerSF.create(self.path, "")
+            self.local.rec = r
+        return r
+
+    def embed(self, bgr, row):
+        rec = self._rec()
+        v = rec.feature(rec.alignCrop(bgr, row)).flatten().astype(np.float32)
+        n = float(np.linalg.norm(v))
+        return v / n if n > 0 else None
+
+    def embed_box(self, bgr, box, detector_path):
+        """The print of the face in `box`. The landmarks are found again on a full-resolution crop around the face: the frame-wide
+        detection runs on a 640 px canvas, and its eye / mouth points are too rough for identity (measured: prints of the same face
+        dropped to 0.26-0.8 cosine). None when the face is not found again (then the figure simply has no print)."""
+        h, w = bgr.shape[:2]
+        bw, bh = box[2] - box[0], box[3] - box[1]
+        x1, y1 = int(max(0, box[0] - 0.5 * bw)), int(max(0, box[1] - 0.5 * bh))
+        x2, y2 = int(min(w, box[2] + 0.5 * bw)), int(min(h, box[3] + 0.5 * bh))
+        crop = bgr[y1:y2, x1:x2]
+        if crop.size == 0:
+            return None
+        det = getattr(self.local, "det", None)
+        if det is None:
+            det = cv2.FaceDetectorYN.create(detector_path, "", (crop.shape[1], crop.shape[0]), 0.5, 0.3, 50)
+            self.local.det = det
+        det.setInputSize((crop.shape[1], crop.shape[0]))
+        _, rows = det.detect(crop)
+        if rows is None or len(rows) == 0:
+            return None
+        cx, cy = (box[0] + box[2]) / 2 - x1, (box[1] + box[3]) / 2 - y1
+        row = min(rows, key=lambda r: (r[0] + r[2] / 2 - cx) ** 2 + (r[1] + r[3] / 2 - cy) ** 2).copy()
+        if not (row[0] <= cx <= row[0] + row[2] and row[1] <= cy <= row[1] + row[3]):
+            return None   # what was found is not this face
+        row[0:14:2] += x1
+        row[1:14:2] += y1
+        return self.embed(bgr, row)
+
+
 class _OvModel:
     """An OpenVINO model whose infer requests are per thread.
 
@@ -462,13 +514,19 @@ class Analyzer:
         par = os.path.join(models_dir, "par.xml")
         self.body = BodyGenderClassifier(par, threads) if os.path.exists(par) and BODY_MODEL else None
         self.models["body"] = "OMZ person-attributes-recognition-crossroad-0230 (Apache-2.0)" if self.body else "none"
+        # Known people: needs YuNet (its landmarks align the face) and the SFace file; never InsightFace.
+        self.identity = None
+        if KNOWN_PEOPLE and isinstance(self.faces, YuNetFaceDetector) and os.path.exists(f("face_sface.onnx")):
+            self.identity = FaceIdentity(f("face_sface.onnx"))
+        self.models["identity"] = "SFace (Apache-2.0)" if self.identity else "off"
 
     def detect_all(self, bgr, weak_min=None, tiling=FACE_TILING):
         """Raw detections for regional blurring (the verdict depends on the strictness level).
 
         Returns persons [(box, score)] with score >= person_min, weak persons [(box, score)] in
-        [weak_min, person_min), faces [(box, score, male_prob or None, too_small)] and, per person,
+        [weak_min, person_min), faces [(box, score, male_prob or None, too_small, print or None)] and, per person,
         the body-based P(male) (None without the body model or for figures too small to judge).
+        The print (KNOWN_PEOPLE) exists only for faces of at least KNOWN_MIN_FACE_PX that are found again at full resolution.
         With tiling, face detection is repeated on enlarged tiles that contain a person whose face
         was not found (small faces in crowds), at extra cost only where it can help.
         """
@@ -482,10 +540,14 @@ class Analyzer:
             found += self._tile_faces(bgr, persons, found)
         faces = []
         for box, score in found:
-            if min(box[2] - box[0], box[3] - box[1]) < t.min_face_px:
-                faces.append((box, score, None, True))
-            else:
-                faces.append((box, score, self.gender.male_prob(bgr, box)[0], False))
+            size = min(box[2] - box[0], box[3] - box[1])
+            if size < t.min_face_px:
+                faces.append((box, score, None, True, None))
+                continue
+            emb = None
+            if self.identity is not None and size >= KNOWN_MIN_FACE_PX:
+                emb = self.identity.embed_box(bgr, box, self.faces.path)
+            faces.append((box, score, self.gender.male_prob(bgr, box)[0], False, emb))
         bodies = [None] * len(persons)
         if self.body is not None:
             bodies = [self.body.male_prob(bgr, pb) if pb[3] - pb[1] >= t.min_body_px else None for pb, _ in persons]

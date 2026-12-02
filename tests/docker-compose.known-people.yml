@@ -1,0 +1,27 @@
+# KNOWN_PEOPLE end to end: the REAL moderation service (with face_sface.onnx in ./moderation_models) and the backend, both with the
+# flag on, STRICT_UNTIL_REVIEWED on, in their own project and data directory (.ui-test/kp/, not in git), on http://localhost:18087.
+#   docker compose -p tc-kp -f docker-compose.local.yml -f tests/docker-compose.known-people.yml up -d --build
+#   docker compose -p tc-kp -f docker-compose.local.yml -f tests/docker-compose.known-people.yml down -v
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:18087:3000"
+    environment:
+      KNOWN_PEOPLE: "1"
+      STRICT_UNTIL_REVIEWED: "1"
+      DEV_LOGIN: "true"
+      NOINDEX_SITE: "0"
+    volumes: !override
+      - ./.ui-test/kp/channel_data:/app/files
+      - blurred:/app/blurred:ro
+      - kvrocks_sock:/app/data
+      - ./.ui-test/kp/logs:/app/logs
+      - ./.ui-test/kp/training:/app/training
+      - ./frontend/dist/channel/browser:/usr/share/ng:ro
+  moderation:
+    environment:
+      KNOWN_PEOPLE: "1"
+    volumes: !override
+      - ./.ui-test/kp/channel_data:/files:ro
+      - blurred:/blurred
+      - ./moderation_models:/models:ro

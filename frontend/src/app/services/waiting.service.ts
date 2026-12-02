@@ -15,6 +15,8 @@ export interface WaitingSummary {
   videos: number;
   images: number;
   items: WaitingItem[];
+  /** KNOWN_PEOPLE: files that need no decision but show people not on the list of known people yet (optional; not in the bar). */
+  unnamed?: WaitingItem[];
 }
 
 const REFRESH_MS = 60_000;

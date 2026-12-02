@@ -2,18 +2,32 @@
 <div class="rq-page" dir="rtl">
   <header class="rq-head">
     <a class="rq-back" routerLink="/">חזרה לערוץ</a>
-    <h1>ממתינים לבדיקה</h1>
+    <h1>{{ mode === 'waiting' ? 'ממתינים לבדיקה' : 'אנשים שעוד לא ברשימה' }}</h1>
     @if (!loading && allowed) {
-      <span class="rq-count" aria-live="polite">{{ left ? 'נשארו ' + left : 'הכל נבדק' }}</span>
+      <span class="rq-count" aria-live="polite">{{ left ? 'נשארו ' + left : (mode === 'waiting' ? 'הכל נבדק' : 'אין') }}</span>
     }
   </header>
+
+  @if (!loading && allowed && (lists.unnamed.items.length || mode === 'unnamed')) {
+  <!-- KNOWN_PEOPLE: the waiting files, and (optional) files with people not on the list of known people yet -->
+  <div class="rq-tabs" role="tablist">
+    <button type="button" role="tab" class="rq-tab" [class.on]="mode === 'waiting'" [attr.aria-selected]="mode === 'waiting'" (click)="setMode('waiting')">ממתינים ({{ waitingLeft }})</button>
+    <button type="button" role="tab" class="rq-tab" [class.on]="mode === 'unnamed'" [attr.aria-selected]="mode === 'unnamed'" (click)="setMode('unnamed')">עוד לא ברשימה ({{ unnamedLeft }})</button>
+  </div>
+  @if (mode === 'unnamed') {
+  <p class="rq-note">
+    הקבצים האלה כבר פורסמו בצורה בטוחה: רק גברים מהרשימה גלויים, וכל השאר מטושטש. לא חייבים לעשות כאן כלום.
+    אם יש דמות שחוזרת הרבה (עיתונאי, רב, דובר), פתחו "בדיקת דמויות" והוסיפו אותה לרשימה.
+  </p>
+  }
+  }
 
   @if (!allowed) {
     <p class="rq-state">הדף הזה למנחים ולמאשרים בלבד.</p>
   } @else if (loading) {
     <p class="rq-state">טוען את הרשימה...</p>
   } @else if (!items.length) {
-    <p class="rq-state">אין כרגע תמונות או סרטונים שממתינים לבדיקה.</p>
+    <p class="rq-state">{{ mode === 'waiting' ? 'אין כרגע תמונות או סרטונים שממתינים לבדיקה.' : 'אין כרגע קבצים עם אנשים שעוד לא ברשימה.' }}</p>
   } @else {
     <!-- the list: number, kind and time only (no pictures before one is chosen) -->
     <nav class="rq-strip" aria-label="רשימת הממתינים">
@@ -60,8 +74,11 @@
         <div #host class="rq-host" [hidden]="!!message"></div>
       </div>
 
+      @if (mode === 'unnamed' && current && !done.has(current.id)) {
+        <button type="button" class="rq-dismiss" (click)="dismissUnnamed()" [disabled]="dismissing">אין כאן מי להוסיף לרשימה</button>
+      }
       @if (left) {
-        <button type="button" class="rq-next" (click)="nextWaiting()">לקובץ הבא שממתין</button>
+        <button type="button" class="rq-next" (click)="nextWaiting()">{{ mode === 'waiting' ? 'לקובץ הבא שממתין' : 'לקובץ הבא' }}</button>
       }
     </section>
   }

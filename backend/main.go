@@ -175,6 +175,12 @@ func main() {
 				protected.Post("/files/{fileid}/figures", protectedWithApprover(setFigures))
 				protected.Post("/files/{fileid}/approve", protectedWithApprover(approveVideo))
 				protected.Get("/hold/waiting", protectedWithApprover(getWaiting)) // the banner: videos and images that wait for a decision
+				// KNOWN_PEOPLE: the list of known people (known_people.go); approvers only
+				protected.Get("/known-people", protectedWithApprover(getKnownPeople))
+				protected.Post("/known-people", protectedWithApprover(addKnownPerson))
+				protected.Patch("/known-people/{id}", protectedWithApprover(updateKnownPerson))
+				protected.Delete("/known-people/{id}", protectedWithApprover(deleteKnownPerson))
+				protected.Post("/files/{fileid}/unnamed-dismiss", protectedWithApprover(dismissUnnamed))
 				// the review page: the whole message of a waiting file, and deleting it from there (review_message.go)
 				protected.Get("/review/file-message/{fileid}", protectedWithApprover(getReviewFileMessage))
 				protected.Post("/review/delete-message", protectedWithApprover(deleteReviewMessage))

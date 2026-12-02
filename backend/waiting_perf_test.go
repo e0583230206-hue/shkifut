@@ -56,7 +56,7 @@ func referenceDeletedOnlyFileIDs() map[string]bool {
 }
 
 func referenceWaiting() *waitingSummary {
-	sum := &waitingSummary{Items: []waitingItem{}}
+	sum := &waitingSummary{Items: []waitingItem{}, Unnamed: []waitingItem{}} // Unnamed: KNOWN_PEOPLE only (empty here)
 	deleted := referenceDeletedOnlyFileIDs()
 	_ = filepath.WalkDir(rootUploadPath, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".yaml") {

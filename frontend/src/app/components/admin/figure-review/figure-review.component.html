@@ -4,6 +4,11 @@
     <small class="text-muted d-block">
       "גבר" = הדמות תוצג לקוראים, "טשטש" = הדמות תטושטש. אחרי השמירה הקובץ מעובד מחדש.
     </small>
+    @if (knownPeople) {
+    <small class="d-block known-intro">
+      אפשר להוסיף דמות ל<a href="/known-people" target="_blank" rel="noopener">רשימת האנשים המוכרים</a>: גבר מהרשימה יוצג מעכשיו בכל קובץ שבו יזוהה בוודאות, אישה מהרשימה תטושטש תמיד.
+    </small>
+    }
   </nb-card-header>
   <nb-card-body>
     @if (hold) {
@@ -59,6 +64,7 @@
           <button nbButton size="tiny" status="success" (click)="choose(f, 'man')">גבר</button>
           <button nbButton size="tiny" status="danger" (click)="choose(f, 'blur')">טשטש</button>
         </div>
+        <ng-container *ngTemplateOutlet="knownBlock; context: { $implicit: f }" />
       </div>
       }
     </div>
@@ -79,6 +85,7 @@
           <button nbButton size="tiny" status="danger" (click)="choose(f, 'blur')">טשטש</button>
           @if (f.override) { <button nbButton size="tiny" ghost (click)="clear(f)">בטל תיקון</button> }
         </div>
+        <ng-container *ngTemplateOutlet="knownBlock; context: { $implicit: f }" />
       </div>
       }
       }
@@ -88,6 +95,41 @@
     }
     }
   </nb-card-body>
+
+  <!-- KNOWN_PEOPLE: the "recognised" line, and adding the figure to the list -->
+  <ng-template #knownBlock let-f>
+    @if (knownPeople) {
+    <div class="known">
+      @if (f.known) {
+      @let k = knownNow(f);
+      <small class="known-tag" [class.woman]="k.label === 'woman'">זוהה: {{ k.name }} ({{ k.label === 'man' ? 'גבר מהרשימה' : 'אישה מהרשימה' }}){{ k.removed ? ' · הוסר מהרשימה' : '' }}</small>
+      }
+      @if (added[f.key]) {
+      <small class="known-tag added">נוסף לרשימה: {{ added[f.key] }}</small>
+      } @else if (adding?.key === f.key) {
+      <div class="add-form" role="group" aria-label="הוספה לרשימת האנשים המוכרים">
+        <div class="d-flex gap-1">
+          <button nbButton size="tiny" [status]="adding!.label === 'man' ? 'success' : 'basic'" (click)="adding!.label = 'man'">גבר</button>
+          <button nbButton size="tiny" [status]="adding!.label === 'woman' ? 'danger' : 'basic'" (click)="adding!.label = 'woman'">אישה</button>
+        </div>
+        <input type="text" class="name-input" [(ngModel)]="adding!.name" placeholder="שם, למשל: העיתונאי משה כהן"
+          [attr.list]="'known-names-' + adding!.label" maxlength="80" aria-label="שם">
+        <datalist id="known-names-man">@for (n of namesFor('man'); track n) { <option [value]="n"></option> }</datalist>
+        <datalist id="known-names-woman">@for (n of namesFor('woman'); track n) { <option [value]="n"></option> }</datalist>
+        @if (addHint) { <small class="add-hint">{{ addHint }}</small> }
+        @if (adding!.error) { <small class="add-error">{{ adding!.error }}</small> }
+        <div class="d-flex gap-1">
+          <button nbButton size="tiny" status="primary" [disabled]="!canAdd" (click)="confirmAdd(f)">{{ adding!.busy ? 'מוסיף...' : 'הוסף לרשימה' }}</button>
+          <button nbButton size="tiny" ghost (click)="cancelAdd()">ביטול</button>
+        </div>
+      </div>
+      } @else if (f.canAddKnown && !f.known) {
+      <button nbButton size="tiny" ghost class="add-known" (click)="openAdd(f)">+ הוסף לרשימה</button>
+      }
+    </div>
+    }
+  </ng-template>
+
   <nb-card-footer class="d-flex justify-content-between align-items-center">
     <small>{{ changes ? changes + ' שינויים' : (canSave ? 'טרם נבדק: הקובץ מוצג לקוראים מטושטש עד שתשמור' : '') }}</small>
     <div class="d-flex gap-2">

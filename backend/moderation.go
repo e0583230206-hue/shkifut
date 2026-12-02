@@ -62,12 +62,13 @@ func autoFoundPeople(meta map[string]any) bool {
 }
 
 func strictUnreviewed(meta map[string]any) bool {
-	return strictUntilReviewed && isModeratedType(metaString(meta, "type")) && autoFoundPeople(meta) && !figuresReviewed(meta)
+	return strictUntilReviewed && isModeratedType(metaString(meta, "type")) && autoFoundPeople(meta) && !figuresReviewed(meta) &&
+		!knownOnlyResult(meta) // KNOWN_PEOPLE: only named men can be visible, so the regional version needs no review
 }
 
 func strictHidden(meta map[string]any) bool {
 	needs, _ := meta["autoNeedsReview"].(bool)
-	return strictUntilReviewed && metaString(meta, "type") == "video" && needs && !figuresReviewed(meta)
+	return strictUntilReviewed && metaString(meta, "type") == "video" && needs && !figuresReviewed(meta) && !knownOnlyResult(meta)
 }
 
 var (
@@ -415,6 +416,12 @@ type moderationResult struct {
 	NeedsReview   bool     `json:"needs_review,omitempty"`
 	ReviewReasons []string `json:"review_reasons,omitempty"`
 	LikelyMen     int      `json:"likely_men,omitempty"`
+	// KNOWN_PEOPLE (known_people.go): the check ran with the list and shows only named men; who from the list is shown.
+	KnownOnly  bool     `json:"known_only,omitempty"`
+	KnownMen   int      `json:"known_men,omitempty"`
+	KnownWomen int      `json:"known_women,omitempty"`
+	KnownIDs   []string `json:"known_ids,omitempty"`
+	Unnamed    int      `json:"unnamed,omitempty"` // figures with a clear face that are not on the list (someone could be named)
 }
 
 func callModerationService(endpoint string, meta map[string]any) (*moderationResult, error) {
@@ -426,7 +433,7 @@ func callModerationServiceCtx(ctx context.Context, endpoint string, meta map[str
 	if !ok {
 		return nil, errors.New("invalid hash in metadata")
 	}
-	body, _ := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"path":         filepath.ToSlash(filepath.Join(hash[:2], hash[2:4], hash)),
 		"kind":         metaString(meta, "type"),
 		"blurred_out":  filepath.ToSlash(blurredRelPath(hash)),
@@ -434,7 +441,11 @@ func callModerationServiceCtx(ctx context.Context, endpoint string, meta map[str
 		"review_out":   filepath.ToSlash(reviewRelDir(hash)),
 		"overrides":    metaOverrides(meta),
 		"level":        moderationLevel(),
-	})
+	}
+	if known := knownForRequest(ctx); known != nil {
+		payload["known"] = known
+	}
+	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, moderationURL+endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -557,6 +568,17 @@ func moderateFile(id string) error {
 	} else {
 		delete(meta, "autoLikelyMen")
 	}
+	if res.KnownOnly {
+		meta["autoKnownOnly"] = true
+		meta["autoKnownMen"] = res.KnownMen
+		meta["autoKnownWomen"] = res.KnownWomen
+		meta["autoUnnamed"] = res.Unnamed
+	} else {
+		delete(meta, "autoKnownOnly")
+		delete(meta, "autoKnownMen")
+		delete(meta, "autoKnownWomen")
+		delete(meta, "autoUnnamed")
+	}
 	meta["autoCheckedAt"] = time.Now().UTC().Format(time.RFC3339)
 	notifyHold := holdMarkNotified(meta) // a video waiting for approval: tell the approvers once
 	if blurredExists(hash) {
@@ -595,6 +617,12 @@ func moderateFile(id string) error {
 		"error":      res.Error,
 	})
 	publishFileModeration(ctx, id, status)
+	if knownPeopleOn && res.KnownOnly {
+		rememberKnownShown(ctx, id, res.KnownIDs)
+		if metaString(meta, "type") == "video" {
+			go releaseHeldFor(id) // nobody unnamed is visible: a message that waited only for this video goes out
+		}
+	}
 	return nil
 }
 

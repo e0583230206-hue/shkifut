@@ -112,6 +112,18 @@ BODY_WOMAN_NOFACE = _env_float("BODY_WOMAN_NOFACE", 0.15)  # body P(male) at or 
 VOTE_FEMALE_MAX_SHARE = _env_float("VOTE_FEMALE_MAX_SHARE", 0.10)  # share of clear face sightings at <=0.5 that still allows "man"
 CLEAR_MIN_SIGHTINGS = int(_env_float("CLEAR_MIN_SIGHTINGS", 2))  # "man by clear faces" needs at least this many clear sightings
 
+# Known people (off by default, KNOWN_PEOPLE=1; the owner's decision of 2.12.2026). A moderator puts a recurring person on a list once, as a
+# man (shown) or a woman (always blurred). A figure is then recognised by its IDENTITY (the SFace print of its clear faces), never by a
+# guess of its gender. With the flag on, ONLY a known man (or a moderator's "man") is shown: a man by the gender models alone stays
+# blurred ("likely_man", first in the review queue). A file therefore never shows anyone a moderator has not named.
+# The rules lean to blurring: any doubt = blurred.
+KNOWN_PEOPLE = os.environ.get("KNOWN_PEOPLE", "0") == "1"
+KNOWN_MAN_MIN = _env_float("KNOWN_MAN_MIN", 0.55)         # cosine to a known man's print that counts as "this is him"
+KNOWN_WOMAN_MIN = _env_float("KNOWN_WOMAN_MIN", 0.363)    # cosine to a known woman's print that blurs (SFace's usual "same person")
+KNOWN_AGREE = _env_float("KNOWN_AGREE", 0.67)             # share of the figure's prints that must match that same man
+KNOWN_MIN_SIGHTINGS_VIDEO = int(_env_float("KNOWN_MIN_SIGHTINGS_VIDEO", 2))  # a video figure needs this many matching sightings
+KNOWN_MAX_PRINTS = 8                                      # prints kept per figure (its largest faces)
+
 
 def get_level(name):
     return LEVELS.get(name or "strict", LEVELS["strict"])
@@ -119,7 +131,7 @@ def get_level(name):
 
 def verdict(face, lv):
     """Verdict of one face sighting (used for faces without a body and by the leak check)."""
-    _, _, male, small = face
+    _, _, male, small = face[:4]
     if small:
         return "too_small"
     if male >= lv.male_conf:
@@ -221,13 +233,21 @@ class Figure:
     override: str = ""     # manual correction: "man" (show) or "blur"
     crop: bytes = b""      # JPEG of the clearest sighting, for the moderator review grid
     crop_h: float = 0.0
+    prints: list = field(default_factory=list)   # (face size px, SFace print) - only faces that were alone in the figure's box
+    known: dict = None     # KNOWN_PEOPLE: {"id", "name", "label": "man"|"woman", "score"} when the figure was recognised
 
-    def add_face(self, face):
-        box, _, male, small = face
+    def add_face(self, face, alone=True):
+        box, _, male, small = face[:4]
         if small:
             self.small_faces += 1
         else:
-            self.faces.append((min(box[2] - box[0], box[3] - box[1]), male))
+            size = min(box[2] - box[0], box[3] - box[1])
+            self.faces.append((size, male))
+            emb = face[4] if len(face) > 4 else None
+            if emb is not None and alone:   # another face in the same box could belong to someone else: no print from it
+                self.prints.append((size, emb))
+                self.prints.sort(key=lambda p: -p[0])
+                del self.prints[KNOWN_MAX_PRINTS:]
 
     def add_body(self, height, male):
         if male is not None:
@@ -241,11 +261,21 @@ class Figure:
         return top_f, f, b
 
     def decide(self, lv):
-        """man | woman | uncertain_gender | person_without_clear_face | manual_blur (cached per level)."""
+        """man | woman | likely_man | uncertain_gender | person_without_clear_face | manual_blur | known_woman.
+        Order: the moderator's correction, then the list of known people, then the gender models (cached per level)."""
         if self.override == "man":
             return "man"
         if self.override == "blur":
             return "manual_blur"
+        if self.known:   # recognised on the list (set by match_known); a woman on the list always wins over a man
+            return "known_woman" if self.known["label"] == "woman" else "man"
+        d = self._decide_models(lv)
+        if KNOWN_PEOPLE and d == "man":
+            return "likely_man"   # a man by the gender models only: blurred until a moderator names him
+        return d
+
+    def _decide_models(self, lv):
+        """The decision of the gender models (face and body), unchanged by KNOWN_PEOPLE."""
         cache = self.__dict__.setdefault("_decision", {})
         ckey = lv.name + ("/v2" if DECISION_V2 else "")
         if ckey in cache:
@@ -314,7 +344,7 @@ class Figure:
         d = self.decide(lv)
         if d == "man":
             return True
-        return (d == "person_without_clear_face" and lv.faceless_min_height > 0
+        return (not KNOWN_PEOPLE and d == "person_without_clear_face" and lv.faceless_min_height > 0
                 and self.max_height < lv.faceless_min_height * frame_h)
 
     def reason(self, lv):
@@ -385,6 +415,102 @@ def apply_overrides(figs, overrides):
     return applied
 
 
+def alone_faces(persons, faces, owners):
+    """Per face: True when it is the only face whose centre lies inside its owner's box. A print taken from a box with two faces
+    could be the other person's face (a woman standing next to a man), so such sightings give no print."""
+    out = []
+    for j, f in enumerate(faces):
+        o = owners[j]
+        if o < 0:
+            out.append(False)
+            continue
+        pb = persons[o][0]
+        inside = 0
+        for g in faces:
+            cx, cy = (g[0][0] + g[0][2]) / 2, (g[0][1] + g[0][3]) / 2
+            if pb[0] <= cx <= pb[2] and pb[1] <= cy <= pb[3]:
+                inside += 1
+        out.append(inside == 1)
+    return out
+
+
+def _known_list(known):
+    """The list from the request: [{"id", "name", "label": "man"|"woman", "emb": [[128 numbers], ...]}] -> normalised arrays."""
+    out = []
+    for p in known or []:
+        label = p.get("label")
+        if label not in ("man", "woman"):
+            continue
+        vecs = []
+        for e in p.get("emb") or []:
+            v = np.asarray(e, dtype=np.float32)
+            n = float(np.linalg.norm(v)) if v.shape == (128,) else 0.0
+            if n > 0:
+                vecs.append(v / n)
+        if vecs:
+            out.append({"id": str(p.get("id", "")), "name": str(p.get("name", "")), "label": label, "emb": np.stack(vecs)})
+    return out
+
+
+def match_known(figs, known, lv, min_sightings=1):
+    """Recognise figures from the list of known people (KNOWN_PEOPLE). Sets fig.known; returns (known men, known women).
+
+    A woman: any print of the figure at KNOWN_WOMAN_MIN or more to a woman on the list -> always blurred.
+    A man, only when ALL of these hold (anything else leaves the figure to the usual rules, i.e. blurred under KNOWN_PEOPLE):
+      - no print of the figure is at KNOWN_WOMAN_MIN or more to any woman on the list;
+      - at least `min_sightings` prints, and at least KNOWN_AGREE of all its prints, are at KNOWN_MAN_MIN or more to the SAME man;
+      - no other man on the list matches better than him on any of those prints (no confusion between two names);
+      - the body model does not call the figure a woman.
+    """
+    people = _known_list(known)
+    if not people:
+        return 0, 0
+    women = [p for p in people if p["label"] == "woman"]
+    men = [p for p in people if p["label"] == "man"]
+    n_men = n_women = 0
+    for fig in figs:
+        fig.known = None
+        if not fig.prints:
+            continue
+        P = np.stack([e for _, e in fig.prints])
+        if women:
+            best_w = max(((float((p["emb"] @ P.T).max()), p) for p in women), key=lambda x: x[0])
+            if best_w[0] >= KNOWN_WOMAN_MIN:
+                fig.known = {"id": best_w[1]["id"], "name": best_w[1]["name"], "label": "woman", "score": round(best_w[0], 3)}
+                n_women += 1
+                continue
+        if not men:
+            continue
+        per_man = [(p, (p["emb"] @ P.T).max(axis=0)) for p in men]   # best score of each print against each man
+        best_print = np.max(np.stack([s for _, s in per_man]), axis=0)
+        cand, scores = max(per_man, key=lambda x: int((x[1] >= KNOWN_MAN_MIN).sum()))
+        hits = scores >= KNOWN_MAN_MIN
+        if hits.sum() < min_sightings or hits.sum() < KNOWN_AGREE * len(scores):
+            continue
+        if np.any(best_print[hits] > scores[hits] + 1e-6):    # another man fits some of these prints better
+            continue
+        _, _, b = fig.evidence()
+        if b is not None and b <= lv.body_female_max:
+            continue
+        fig.known = {"id": cand["id"], "name": cand["name"], "label": "man", "score": round(float(scores[hits].min()), 3)}
+        n_men += 1
+    return n_men, n_women
+
+
+def known_summary(figs):
+    """Result fields for KNOWN_PEOPLE: how many figures the list recognised, and that only named men can be shown in this file."""
+    if not KNOWN_PEOPLE:
+        return {}
+    shown = [f for f in figs if f.known and f.known["label"] == "man" and f.override != "blur"]
+    return {"known_only": True,
+            "known_men": len(shown),
+            "known_women": sum(1 for f in figs if f.known and f.known["label"] == "woman"),
+            # who from the list is shown in this file: the backend re-checks these files when one of them is removed or relabelled
+            "known_ids": sorted({f.known["id"] for f in shown}),
+            # figures with a clear face that are not on the list and that no moderator decided: someone could be named here
+            "unnamed": sum(1 for f in figs if f.prints and not f.known and not f.override)}
+
+
 def write_review(review_dir, figs, lv, frame_h, fps=None):
     """figures.json + one JPEG per figure, for the moderator review grid (moderators only)."""
     if not review_dir:
@@ -405,6 +531,10 @@ def write_review(review_dir, figs, lv, frame_h, fps=None):
                 "bodyMale": None if bm is None else round(bm, 2), "smallFaces": f.small_faces}
         if fps and getattr(f, "obs", None):
             item["start"], item["end"] = round(min(f.obs) / fps, 2), round(max(f.obs) / fps, 2)
+        if KNOWN_PEOPLE:
+            item["known"] = f.known
+            # the prints, so a moderator can put this figure on the list (moderators-only file; read by the backend, never sent to readers)
+            item["emb"] = [[round(float(x), 4) for x in e] for _, e in f.prints[:5]]
         items.append(item)
     tmp = os.path.join(review_dir, "figures.json.tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -415,21 +545,24 @@ def write_review(review_dir, figs, lv, frame_h, fps=None):
 
 # ---------- still images ----------
 
-def plan_still(analyzer, bgr, lv, overrides=None):
+def plan_still(analyzer, bgr, lv, overrides=None, known=None):
     """Return (full, boxes, reasons, confidence, figures) for one image."""
     t = analyzer.t
     h, w = bgr.shape[:2]
     persons, weak, faces, bodies = analyzer.detect_all(bgr, weak_min=lv.weak_conf or t.person_min)
     verdicts = [verdict(f, lv) for f in faces]
     owners = assign_faces(persons, faces)
+    alone = alone_faces(persons, faces, owners)
     reasons, boxes, conf = set(), [], []
     figures = [Figure(max_height=p[0][3] - p[0][1], key=figure_key(0, p[0])) for p in persons]
     for j, o in enumerate(owners):
         if o >= 0:
-            figures[o].add_face(faces[j])
+            figures[o].add_face(faces[j], alone[j])
     for fig, (pb, _), bm in zip(figures, persons, bodies):
         fig.add_body(pb[3] - pb[1], bm)
         take_crop(fig, bgr, pb.tolist())
+    if KNOWN_PEOPLE:
+        match_known(figures, known, lv, min_sightings=1)
     apply_overrides(figures, overrides)
     for (pb, score), fig in zip(persons, figures):
         if fig.visible(lv, h):
@@ -444,8 +577,8 @@ def plan_still(analyzer, bgr, lv, overrides=None):
             boxes.append(expand(pb, t.box_margin, w, h))
     for j, f in enumerate(faces):
         v = verdicts[j]
-        if owners[j] == -1 and (v == "woman" if lv.unowned_face_blur == "woman" else v != "man"):
-            reasons.add(v)
+        if owners[j] == -1 and (KNOWN_PEOPLE or (v == "woman" if lv.unowned_face_blur == "woman" else v != "man")):
+            reasons.add(v)   # KNOWN_PEOPLE: a face without a body has no identity -> always blurred
             boxes.append(face_body_box(f[0], w, h))
     for g in clusters([p[0].tolist() for p in persons], lv.dense_cluster):
         if not all(figures[i].visible(lv, h) for i in g):
@@ -462,15 +595,15 @@ def plan_still(analyzer, bgr, lv, overrides=None):
     return full, boxes, sorted(reasons), round(min(conf) if conf else 1.0, 3), figures
 
 
-def regional_still(analyzer, pil_img, out_path, save_jpeg, level=None, overrides=None, review_dir=None):
+def regional_still(analyzer, pil_img, out_path, save_jpeg, level=None, overrides=None, review_dir=None, known=None):
     """Analyze one still image; write the regional version when something must be hidden."""
     lv = get_level(level)
     rgb = np.asarray(pil_img.convert("RGB"))
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    full, boxes, reasons, confidence, figures = plan_still(analyzer, bgr, lv, overrides)
+    full, boxes, reasons, confidence, figures = plan_still(analyzer, bgr, lv, overrides, known)
     reviewed = write_review(review_dir, figures, lv, bgr.shape[0])
     base = {"level": lv.name, "reasons": reasons, "confidence": confidence, "regions": len(boxes),
-            "figures": reviewed, "overrides": sum(1 for f in figures if f.override)}
+            "figures": reviewed, "overrides": sum(1 for f in figures if f.override), **known_summary(figures)}
     if full:
         return {"decision": "blurred", "full_frames": 1, **base}
     if not boxes:
@@ -625,12 +758,13 @@ def analyze_video(analyzer, path, fps, aw, ah, step, lv):
 
         # --- face sightings
         owners = assign_faces(persons, faces)
+        alone = alone_faces(persons, faces, owners)
         for fi, face in enumerate(faces):
             v = verdict(face, lv)
             if owners[fi] >= 0:
-                det_track[owners[fi]].add_face(face)
-            elif v == "woman" if lv.unowned_face_blur == "woman" else v != "man":
-                plan.events.append((f, face_body_box(face[0], aw, ah)))
+                det_track[owners[fi]].add_face(face, alone[fi])
+            elif KNOWN_PEOPLE or (v == "woman" if lv.unowned_face_blur == "woman" else v != "man"):
+                plan.events.append((f, face_body_box(face[0], aw, ah)))   # KNOWN_PEOPLE: no identity -> blurred
                 plan.reasons.add(v)
 
         # --- dense overlapping groups: blurred as one box unless every member turns out to be visible
@@ -682,7 +816,7 @@ def frame_boxes(plan, t, step, fps, total, aw, ah, sx, sy, men=False):
     return out
 
 
-def regional_video(analyzer, path, out_path, level=None, overrides=None, review_dir=None):
+def regional_video(analyzer, path, out_path, level=None, overrides=None, review_dir=None, known=None):
     lv = get_level(level)
     w, h, src_fps, duration = probe(path)
     if not w or not h:
@@ -696,6 +830,8 @@ def regional_video(analyzer, path, out_path, level=None, overrides=None, review_
     rw, rh = fit(w, h, OUTPUT_MAX_SIDE)
 
     plan = analyze_video(analyzer, path, fps, aw, ah, step, lv)
+    if KNOWN_PEOPLE:
+        match_known(plan.tracks, known, lv, min_sightings=KNOWN_MIN_SIGHTINGS_VIDEO)
     applied = apply_overrides(plan.tracks, overrides)
     reviewed = write_review(review_dir, plan.tracks, lv, ah, fps)
     hidden = [tr for tr in plan.tracks if not tr.visible(lv, ah)]
@@ -707,7 +843,7 @@ def regional_video(analyzer, path, out_path, level=None, overrides=None, review_
         "visible_tracks": len(visible), "men_tracks": sum(tr.is_man(lv) for tr in plan.tracks),
         "men_by_body": sum(tr.body_decided(lv) for tr in plan.tracks), "body_model": analyzer.body is not None,
         "detections": plan.detections, "fps": round(fps, 2), "duration": round(duration, 2),
-        "figures": reviewed, "overrides": applied,
+        "figures": reviewed, "overrides": applied, **known_summary(plan.tracks),
     }
     total = int(duration * fps) + 2 * step + 10
     boxes = frame_boxes(plan, analyzer.t, step, fps, total, aw, ah, rw / aw, rh / ah)
