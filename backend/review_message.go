@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi"
+	"github.com/redis/go-redis/v9"
 )
 
 var reviewFileIDRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -36,19 +37,15 @@ func liveMessageOfFile(ctx context.Context, fileID string) (id int, h map[string
 	} else {
 		keys, _ = rdb.ZRevRange(ctx, "m_times:1", 0, fallbackScanLimit-1).Result()
 	}
+	if !indexed {
+		keys = keysWithText(ctx, keys, "/api/files/"+fileID) // the index is off: read only the texts, in batches, and keep the ones with the file
+	}
 	best := -1
 	var bestH map[string]string
-	needle := "/api/files/" + fileID
 	for _, k := range keys {
 		n, err := strconv.Atoi(strings.TrimPrefix(k, "messages:"))
 		if err != nil || n <= best {
 			continue
-		}
-		if !indexed {
-			// cheap check first: read the text only
-			if t, _ := rdb.HGet(ctx, k, "text").Result(); !strings.Contains(t, needle) {
-				continue
-			}
 		}
 		fields, err := rdb.HGetAll(ctx, k).Result()
 		if err != nil || len(fields) == 0 || fields["deleted"] == "1" || fields["deleted"] == "true" {
@@ -63,6 +60,26 @@ func liveMessageOfFile(ctx context.Context, fileID string) (id int, h map[string
 		return 0, nil, false
 	}
 	return best, bestH, true
+}
+
+// keysWithText: the message keys whose text contains needle (one round trip per 500 messages).
+func keysWithText(ctx context.Context, keys []string, needle string) []string {
+	var out []string
+	for start := 0; start < len(keys); start += 500 {
+		end := min(start+500, len(keys))
+		pipe := rdb.Pipeline()
+		cmds := make([]*redis.StringCmd, 0, end-start)
+		for _, k := range keys[start:end] {
+			cmds = append(cmds, pipe.HGet(ctx, k, "text"))
+		}
+		_, _ = pipe.Exec(ctx) // a missing text is redis.Nil: that message is simply skipped
+		for i, c := range cmds {
+			if t, err := c.Result(); err == nil && strings.Contains(t, needle) {
+				out = append(out, keys[start+i])
+			}
+		}
+	}
+	return out
 }
 
 func containsRef(text, fileID string) bool {
