@@ -186,3 +186,23 @@ $ink: #1b1f2a;
 }
 
 .rq-editing { padding: 1px 8px; border-radius: 999px; background: #fff3cf; color: #5c4306; border: 1px solid #e0b100; font-weight: 700; font-size: .8rem; }
+
+.rq-message {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.rq-delete {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #b42318;
+  border-radius: 12px;
+  background: transparent;
+  color: #b42318;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled { opacity: .6; cursor: default; }
+}

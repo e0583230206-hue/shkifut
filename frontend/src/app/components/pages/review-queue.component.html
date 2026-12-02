@@ -41,10 +41,24 @@
         <button type="button" class="rq-arrow" (click)="go(index + 1)" [disabled]="index >= items.length - 1">הבא</button>
       </div>
 
-      @if (current && done.has(current.id)) {
+      @if (current && deletedFor === current.id) {
+        <p class="rq-note">ההודעה של הקובץ הזה נמחקה מהערוץ.</p>
+      } @else if (current && done.has(current.id)) {
         <p class="rq-note">הקובץ הזה כבר נבדק. אפשר לשנות את ההחלטה בסרגל שמתחת, או לעבור לקובץ הבא שממתין.</p>
       }
-      <div #host class="rq-host"></div>
+      <div #stage>
+        <!-- the whole message, as in the channel (text and all its files, each with the moderator's bar) -->
+        @if (message) {
+          <div class="rq-message">
+            <app-message [message]="message"></app-message>
+          </div>
+          <button type="button" class="rq-delete" (click)="deleteMessage()" [disabled]="deleting">
+            {{ deleting ? 'מוחק...' : 'מחק את ההודעה' }}
+          </button>
+        }
+        <!-- the file alone, when it has no message (not sent yet, or deleted) -->
+        <div #host class="rq-host" [hidden]="!!message"></div>
+      </div>
 
       @if (left) {
         <button type="button" class="rq-next" (click)="nextWaiting()">לקובץ הבא שממתין</button>

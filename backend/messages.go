@@ -83,6 +83,14 @@ func getMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	m := messageForPage(ctx, r, id, h)
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(m)
+}
+
+// messageForPage: one stored message as the pages get it (the author only for a Writer).
+func messageForPage(ctx context.Context, r *http.Request, id int, h map[string]string) Message {
 	m := Message{ID: id, Type: h["type"], Text: h["text"], Topic: h["topic"], IsAds: h["is_ads"] == "1", Held: h[heldField] == "1"}
 	m.Timestamp, _ = time.Parse(time.RFC3339Nano, h["timestamp"])
 	m.LastEdit, _ = time.Parse(time.RFC3339Nano, h["last_edit"])
@@ -95,9 +103,7 @@ func getMessage(w http.ResponseWriter, r *http.Request) {
 		m.Author, m.AuthorId = "Anonymous", "Anonymous"
 	}
 	m.Poll = dbGetPoll(ctx, id)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(m)
+	return m
 }
 
 func addMessage(w http.ResponseWriter, r *http.Request) {

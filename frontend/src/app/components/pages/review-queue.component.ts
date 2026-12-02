@@ -7,16 +7,22 @@ import { AuthService } from '../../services/auth.service';
 import { MediaModerationService } from '../../services/media-moderation.service';
 import { WaitingItem, WaitingService } from '../../services/waiting.service';
 import { ManualEditingService, ManualEditor, namesText } from '../../services/manual-editing.service';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { ChatMessage } from '../../services/chat.service';
+import { MessageComponent } from '../channel/chat/message/message.component';
 
 /**
  * /review-queue: everything that waits for a decision, one file at a time (opened in a new tab from the waiting bar).
  * The moderator moves between the files (arrows, the list, the keyboard, a swipe on a phone) and decides on each one with the same
  * bar as under a message (open, blur, manual blur, approve). The list holds no pictures: nothing is shown before it is chosen.
+ * The chosen file is shown inside its whole message (text and all its files, as in the channel), so the reviewer understands what it is,
+ * and everyone who may open this page may delete that message from here (the server checks the message still holds the file).
  */
 @Component({
   selector: 'app-review-queue',
   // nb-layout: the dialogs of the moderator's bar (figure review, manual blur) open inside it
-  imports: [NbLayoutModule, RouterLink, DatePipe],
+  imports: [NbLayoutModule, RouterLink, DatePipe, MessageComponent],
   templateUrl: './review-queue.component.html',
   styleUrl: './review-queue.component.scss',
 })
@@ -32,6 +38,15 @@ export class ReviewQueueComponent implements OnInit {
   editingMap: Record<string, ManualEditor[]> = {};
 
   @ViewChild('host') host?: ElementRef<HTMLElement>;
+  @ViewChild('stage') stage?: ElementRef<HTMLElement>;
+  private http = inject(HttpClient);
+
+  /** the message of the chosen file (null: none was found, then the file alone is shown as before) */
+  message: ChatMessage | null = null;
+  /** the file whose message was deleted here (a note instead of the message) */
+  deletedFor = '';
+  deleting = false;
+  private showToken = 0;
 
   allowed = true;
   loading = true;
@@ -106,14 +121,29 @@ export class ReviewQueueComponent implements OnInit {
     const el = this.host?.nativeElement;
     const item = this.current;
     if (!el) return;
+    const token = ++this.showToken;
     el.replaceChildren();
+    this.message = null;
     if (!item) return;
+    this.listenForDecisions();
+    // the whole message first; without one (not sent yet, or deleted) the file alone, as before
+    const msg = await firstValueFrom(this.http.get<ChatMessage>(`/api/admin/review/file-message/${item.id}`)).catch(() => null);
+    if (token !== this.showToken) return; // the reviewer already moved to another file
+    if (msg?.id) {
+      this.message = msg;
+      return;
+    }
     const media = document.createElement(item.kind === 'image' ? 'img' : 'video');
     media.setAttribute('src', `/api/files/${item.id}`);
     el.appendChild(media);
     await this.moderation.decorate(el, true);
-    // a decision changes the bar; ask the server for the list again. The server keeps its count for 20 seconds, so ask once more after that.
-    // (capture: the bar's buttons stop the click from going up; one listener for the life of the page)
+  }
+
+  /** A decision changes the bar; ask the server for the list again. The server keeps its count for 20 seconds, so ask once more after that.
+   * (capture: the bar's buttons stop the click from going up; one listener for the life of the page, on the file and on the message) */
+  private listenForDecisions() {
+    const el = this.stage?.nativeElement;
+    if (!el) return;
     if (!el.dataset['rqListen']) {
       el.dataset['rqListen'] = '1';
       el.addEventListener('click', e => {
@@ -123,6 +153,31 @@ export class ReviewQueueComponent implements OnInit {
         this.refreshSoon = setTimeout(() => this.waiting.changed(), 1500);
         this.refreshLate = setTimeout(() => this.waiting.changed(), 22000);
       }, true);
+    }
+  }
+
+  /** Deletes the whole message of the chosen file (after a question). */
+  async deleteMessage() {
+    const item = this.current;
+    const msg = this.message;
+    if (!item || !msg?.id || this.deleting) return;
+    const files = new Set((msg.text ?? '').match(/\/api\/files\/[0-9a-f]{40}/g) ?? []).size;
+    const what = files > 1 ? `ההודעה כולה תימחק מהערוץ, כולל הטקסט ו-${files} הקבצים שבה.` : 'ההודעה כולה תימחק מהערוץ, כולל הטקסט שבה.';
+    if (!window.confirm(`למחוק את ההודעה?
+${what}
+אי אפשר לבטל את זה.`)) return;
+    this.deleting = true;
+    try {
+      const res = await firstValueFrom(this.http.post<{ success?: boolean }>('/api/admin/review/delete-message', { fileId: item.id, messageId: msg.id }));
+      if (!res?.success) throw new Error('not deleted');
+      this.message = null;
+      this.deletedFor = item.id;
+      this.done.add(item.id);
+      this.waiting.changed();
+    } catch {
+      window.alert('המחיקה נכשלה. נסו שוב בעוד רגע.');
+    } finally {
+      this.deleting = false;
     }
   }
 
